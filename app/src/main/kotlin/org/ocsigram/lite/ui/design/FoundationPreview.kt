@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +19,7 @@ fun OcsiFoundationPreview() {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .safeDrawingPadding()
             .padding(OcsiSpace.extraLarge),
         verticalArrangement = Arrangement.spacedBy(OcsiSpace.medium),
     ) {
@@ -46,7 +47,7 @@ fun OcsiFoundationPreview() {
 @Preview(name = "Галерея светлая", showSystemUi = true)
 @Composable
 private fun OcsiFoundationGalleryLight() {
-    OcsiGramTheme(darkTheme = false) {
+    OcsiGramTheme(darkTheme = false, dynamicColor = false) {
         OcsiFoundationPreview()
     }
 }
@@ -54,7 +55,7 @@ private fun OcsiFoundationGalleryLight() {
 @Preview(name = "Галерея тёмная", showSystemUi = true)
 @Composable
 private fun OcsiFoundationGalleryDark() {
-    OcsiGramTheme(darkTheme = true) {
+    OcsiGramTheme(darkTheme = true, dynamicColor = false) {
         OcsiFoundationPreview()
     }
 }

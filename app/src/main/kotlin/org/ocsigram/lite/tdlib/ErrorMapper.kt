@@ -7,7 +7,8 @@ object ErrorMapper {
         val normalized = message?.trim().orEmpty().uppercase()
         return when {
             code == 401 -> AppError.Unauthorized
-            code == 429 -> AppError.TooManyRequests
+            code == 429 -> retryAfter(message)?.let(AppError::FloodWait)
+                ?: AppError.TooManyRequests
             code == 420 || normalized.startsWith("FLOOD_WAIT_") ->
                 AppError.FloodWait(floodWaitSeconds(normalized))
             normalized.contains("PHONE_NUMBER_INVALID") ||
@@ -25,8 +26,19 @@ object ErrorMapper {
                 normalized.contains("CODE_EXPIRED") ->
                 AppError.CodeExpired
             code in 500..599 -> AppError.Server(code)
-            else -> AppError.Unknown()
+            else -> AppError.Unknown(code = code.takeIf { it != 0 }, message = message)
         }
+    }
+
+    private fun retryAfter(message: String?): AppError.FloodWait? {
+        val seconds = message?.let {
+            Regex("retry\\s+after\\s+(\\d+)", RegexOption.IGNORE_CASE)
+                .find(it)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.toIntOrNull()
+        } ?: return null
+        return AppError.FloodWait(seconds.coerceAtLeast(0))
     }
 
     private fun floodWaitSeconds(message: String): Int {

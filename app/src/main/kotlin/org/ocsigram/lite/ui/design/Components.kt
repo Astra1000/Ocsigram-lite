@@ -1,12 +1,13 @@
 package org.ocsigram.lite.ui.design
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -19,21 +20,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import org.ocsigram.lite.ui.design.foundation.OcsiGramTheme
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import org.ocsigram.lite.R
 import org.ocsigram.lite.ui.design.foundation.OcsiSize
 import org.ocsigram.lite.ui.design.foundation.OcsiSpace
 
 @Composable
 fun OcsiPrimaryButton(
     text: String,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Button(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .size(height = OcsiSize.buttonHeight, width = OcsiSize.buttonHeight),
+            .heightIn(min = OcsiSize.buttonHeight),
         enabled = enabled,
         onClick = onClick,
     ) {
@@ -44,13 +47,14 @@ fun OcsiPrimaryButton(
 @Composable
 fun OcsiSecondaryButton(
     text: String,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     FilledTonalButton(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .size(height = OcsiSize.buttonHeight, width = OcsiSize.buttonHeight),
+            .heightIn(min = OcsiSize.buttonHeight),
         enabled = enabled,
         onClick = onClick,
     ) {
@@ -62,9 +66,11 @@ fun OcsiSecondaryButton(
 fun OcsiTextField(
     value: String,
     label: String,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     isError: Boolean = false,
     onValueChange: (String) -> Unit,
+    supportingText: String? = null,
 ) {
     OutlinedTextField(
         value = value,
@@ -72,19 +78,21 @@ fun OcsiTextField(
         label = { Text(label) },
         enabled = enabled,
         isError = isError,
-        modifier = Modifier
-            .fillMaxWidth()
-            .size(height = OcsiSize.textFieldHeight, width = OcsiSize.textFieldHeight),
+        supportingText = supportingText?.let { { Text(it) } },
+        modifier = modifier.fillMaxWidth(),
         singleLine = true,
     )
 }
 
 @Composable
-fun OcsiCard(content: @Composable () -> Unit) {
+fun OcsiCard(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     Card(
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(OcsiSpace.large)) {
             content()
@@ -95,17 +103,17 @@ fun OcsiCard(content: @Composable () -> Unit) {
 @Composable
 fun OcsiAvatar(
     text: String,
-    size: androidx.compose.ui.unit.Dp = OcsiSize.avatar,
+    modifier: Modifier = Modifier,
+    size: Dp = OcsiSize.avatar,
 ) {
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.primaryContainer,
-        modifier = Modifier.size(size),
+        modifier = modifier.size(size),
     ) {
-        Column(
+        Box(
             modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = text.take(2).uppercase(),
@@ -120,8 +128,10 @@ fun OcsiAvatar(
 fun OcsiErrorBanner(
     message: String,
     onCopy: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Card(
+        modifier = modifier,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -136,19 +146,22 @@ fun OcsiErrorBanner(
         ) {
             Text(message, modifier = Modifier.weight(1f))
             FilledTonalButton(onClick = onCopy) {
-                Text("Копировать")
+                Text(stringResource(R.string.action_copy))
             }
         }
     }
 }
 
 @Composable
-fun OcsiConnectionBanner(message: String) {
+fun OcsiConnectionBanner(
+    message: String,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         shape = MaterialTheme.shapes.small,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Text(
             text = message,
@@ -157,21 +170,5 @@ fun OcsiConnectionBanner(message: String) {
                 vertical = OcsiSpace.small,
             ),
         )
-    }
-}
-
-@Preview(name = "Светлая тема", showBackground = true)
-@Composable
-private fun ComponentsPreviewLight() {
-    OcsiGramTheme(darkTheme = false) {
-        OcsiFoundationPreview()
-    }
-}
-
-@Preview(name = "Тёмная тема", showBackground = true)
-@Composable
-private fun ComponentsPreviewDark() {
-    OcsiGramTheme(darkTheme = true) {
-        OcsiFoundationPreview()
     }
 }

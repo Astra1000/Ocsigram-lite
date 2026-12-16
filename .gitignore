@@ -1,5 +1,9 @@
 *.iml
 .gradle/
+build/
+.idea/
+*.jks
+*.keystore
 /local.properties
 /build/
 /captures/

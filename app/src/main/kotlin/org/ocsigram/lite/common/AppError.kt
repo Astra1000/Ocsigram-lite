@@ -10,5 +10,9 @@ sealed interface AppError {
     data object CodeExpired : AppError
     data object Offline : AppError
     data class Server(val code: Int) : AppError
-    data class Unknown(val cause: Throwable? = null) : AppError
+    data class Unknown(
+        val cause: Throwable? = null,
+        val code: Int? = null,
+        val message: String? = null,
+    ) : AppError
 }

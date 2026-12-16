@@ -13,7 +13,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.ocsigram.lite.common.AppError
 import org.ocsigram.lite.common.Outcome
-import java.util.Properties
 import kotlin.coroutines.resume
 
 class TdClient(context: Context) {
@@ -31,12 +30,8 @@ class TdClient(context: Context) {
     val apiHash: String
 
     init {
-        val properties = Properties()
-        runCatching {
-            context.assets.open("tdlib.properties").use(properties::load)
-        }
-        apiId = properties.getProperty("api_id", "0").toIntOrNull() ?: 0
-        apiHash = properties.getProperty("api_hash", "").trim()
+        apiId = org.ocsigram.lite.BuildConfig.TDLIB_API_ID
+        apiHash = org.ocsigram.lite.BuildConfig.TDLIB_API_HASH
 
         scope.launch {
             runCatching { System.loadLibrary("tdjni") }

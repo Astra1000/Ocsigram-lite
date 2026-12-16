@@ -10,8 +10,8 @@ class OcsiApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this)
         AppLogger.installCrashHandler(this)
+        container = AppContainer(this)
 
         if (BuildConfig.DEBUG) {
             StrictMode.setThreadPolicy(

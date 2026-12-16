@@ -7,7 +7,29 @@ plugins {
 
 android {
     namespace = "org.ocsigram.lite"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
+
+    val tdlibPropertiesFile = listOf(
+        rootProject.file("config/tdlib.properties"),
+        rootProject.file("config/tdlib.properties.example"),
+    ).firstOrNull { it.exists() } ?: rootProject.file("config/tdlib.properties.example")
+    val tdlibProperties = Properties().apply {
+        tdlibPropertiesFile.inputStream().use(::load)
+    }
+    val tdlibApiId = tdlibProperties.getProperty("api_id", "0").toIntOrNull() ?: 0
+    val tdlibApiHash = tdlibProperties.getProperty("api_hash", "").trim()
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+
+    if (tdlibApiId == 0) {
+        logger.warn("OcsiGram: api_id TDLib равен 0; авторизация TDLib не будет работать.")
+    }
 
     defaultConfig {
         applicationId = "org.ocsigram.lite"
@@ -16,6 +38,8 @@ android {
         versionCode = libs.versions.appVersionCode.get().toInt()
         versionName = libs.versions.appVersionName.get()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("int", "TDLIB_API_ID", tdlibApiId.toString())
+        buildConfigField("String", "TDLIB_API_HASH", "\"$tdlibApiHash\"")
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")

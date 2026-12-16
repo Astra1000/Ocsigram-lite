@@ -7,8 +7,7 @@ object ErrorMapper {
         val normalized = message?.trim().orEmpty().uppercase()
         return when {
             code == 401 -> AppError.Unauthorized
-            code == 429 -> retryAfter(message)?.let(AppError::FloodWait)
-                ?: AppError.TooManyRequests
+            code == 429 -> retryAfter(message) ?: AppError.TooManyRequests
             code == 420 || normalized.startsWith("FLOOD_WAIT_") ->
                 AppError.FloodWait(floodWaitSeconds(normalized))
             normalized.contains("PHONE_NUMBER_INVALID") ||

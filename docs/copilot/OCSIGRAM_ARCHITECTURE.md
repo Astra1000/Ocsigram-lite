@@ -45,7 +45,8 @@ OcsiGram — собственный клиент Telegram для Android (Kotlin
 **SDK**
 
 - `minSdk = 34` (Android 14+).
-- `compileSdk` — последний стабильный, который требуют выбранные библиотеки; `targetSdk = compileSdk`.
+- `compileSdk` — API 37 с minor-версией 1, который требуется Compose из BOM; Gradle 9.6.0 — минимум для AGP 9.5.
+- `targetSdk = 36`.
 - JDK 17 или 21.
 
 **ABI**

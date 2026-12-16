@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.compose.runtime.LaunchedEffect
 import org.ocsigram.lite.ui.design.foundation.OcsiGramTheme
 import org.ocsigram.lite.ui.design.OcsiFoundationPreview
 
@@ -15,6 +16,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             OcsiGramTheme {
+                LaunchedEffect(Unit) {
+                    val application = application as OcsiApp
+                    application.container.analytics.logScreen("design_gallery")
+                }
                 OcsiFoundationPreview()
             }
         }

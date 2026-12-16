@@ -5,6 +5,12 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+if (file("google-services.json").exists()) {
+    pluginManager.apply("com.google.gms.google-services")
+} else {
+    logger.warn("OcsiGram: analytics отключена — app/google-services.json не найден.")
+}
+
 android {
     namespace = "org.ocsigram.lite"
     compileSdk {
@@ -37,9 +43,9 @@ android {
         targetSdk = 36
         versionCode = libs.versions.appVersionCode.get().toInt()
         versionName = libs.versions.appVersionName.get()
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("int", "TDLIB_API_ID", tdlibApiId.toString())
         buildConfigField("String", "TDLIB_API_HASH", "\"$tdlibApiHash\"")
+        buildConfigField("boolean", "ANALYTICS_DEFAULT_ENABLED", "true")
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -65,7 +71,6 @@ android {
         debug {
             applicationIdSuffix = ".beta"
             versionNameSuffix = "-beta"
-            isDebuggable = true
             resValue("string", "app_name", "OcsiGram Beta")
         }
         release {
@@ -104,6 +109,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.analytics)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)

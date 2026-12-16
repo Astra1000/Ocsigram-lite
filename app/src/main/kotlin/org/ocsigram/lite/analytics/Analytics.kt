@@ -6,12 +6,12 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.analytics.FirebaseAnalytics
 import org.ocsigram.lite.common.AppLogger
 
-/**
- * Разрешено: имя экрана, шаг входа, тип ошибки, числовой код TDLib и версия приложения.
- * Запрещено: номер телефона, коды, пароли, тексты сообщений, названия чатов,
- * имена и юзернеймы, Telegram-идентификаторы, chat id и полный текст ошибок.
- */
 object AnalyticsEvents {
+    /**
+     * Разрешено: имя экрана, шаг входа, тип ошибки, числовой код TDLib и версия приложения.
+     * Запрещено: номер телефона, коды, пароли, тексты сообщений, названия чатов,
+     * имена и юзернеймы, Telegram-идентификаторы, chat id и полный текст ошибок.
+     */
     const val SCREEN_VIEW = "screen_view"
     const val LOGIN_STEP = "login_step"
     const val LOGIN_ERROR = "login_error"
@@ -26,14 +26,25 @@ object AnalyticsEvents {
 
 class Analytics(context: Context) {
     private val applicationContext = context.applicationContext
-    private val firebaseAnalytics: FirebaseAnalytics? =
-        if (FirebaseApp.getApps(applicationContext).isNotEmpty()) {
-            AppLogger.d("Analytics", "Firebase Analytics initialized")
-            FirebaseAnalytics.getInstance(applicationContext)
-        } else {
-            AppLogger.d("Analytics", "Firebase Analytics disabled: google-services.json unavailable")
+    private val firebaseAnalytics: FirebaseAnalytics? = initialize()
+
+    private fun initialize(): FirebaseAnalytics? {
+        return try {
+            if (FirebaseApp.getApps(applicationContext).isNotEmpty()) {
+                AppLogger.d("Analytics", "Firebase Analytics initialized")
+                FirebaseAnalytics.getInstance(applicationContext)
+            } else {
+                AppLogger.d(
+                    "Analytics",
+                    "Firebase Analytics disabled: google-services.json unavailable",
+                )
+                null
+            }
+        } catch (throwable: Throwable) {
+            AppLogger.e("Analytics", "Failed to initialize Firebase Analytics", throwable)
             null
         }
+    }
 
     fun logEvent(name: String, params: Map<String, Any> = emptyMap()) {
         val analytics = firebaseAnalytics ?: return

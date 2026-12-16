@@ -1,0 +1,13 @@
+*.iml
+.gradle/
+/local.properties
+/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+
+/config/release.properties
+/config/tdlib.properties
+!/config/tdlib.properties.example
+
+/app/google-services.json

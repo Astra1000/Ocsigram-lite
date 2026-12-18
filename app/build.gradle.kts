@@ -57,14 +57,31 @@ android {
         val releaseProperties = Properties().apply {
             releasePropertiesFile.inputStream().use(::load)
         }
-        signingConfigs {
-            create("release") {
-                storeFile = rootProject.file(releaseProperties.getProperty("storeFile"))
-                storePassword = releaseProperties.getProperty("storePassword")
-                keyAlias = releaseProperties.getProperty("keyAlias")
-                keyPassword = releaseProperties.getProperty("keyPassword")
+        val storeFile = releaseProperties.getProperty("storeFile")?.trim().orEmpty()
+        val storePassword = releaseProperties.getProperty("storePassword")?.trim().orEmpty()
+        val keyAlias = releaseProperties.getProperty("keyAlias")?.trim().orEmpty()
+        val keyPassword = releaseProperties.getProperty("keyPassword")?.trim().orEmpty()
+        if (storeFile.isNotEmpty() && storePassword.isNotEmpty() &&
+            keyAlias.isNotEmpty() && keyPassword.isNotEmpty()
+        ) {
+            signingConfigs {
+                create("release") {
+                    this.storeFile = rootProject.file(storeFile)
+                    this.storePassword = storePassword
+                    this.keyAlias = keyAlias
+                    this.keyPassword = keyPassword
+                }
             }
+        } else {
+            logger.warn(
+                "OcsiGram: release-подпись пропущена — " +
+                    "config/release.properties должен содержать storeFile, storePassword, keyAlias и keyPassword.",
+            )
         }
+    } else {
+        logger.warn(
+            "OcsiGram: release-подпись пропущена — config/release.properties не найден.",
+        )
     }
 
     buildTypes {

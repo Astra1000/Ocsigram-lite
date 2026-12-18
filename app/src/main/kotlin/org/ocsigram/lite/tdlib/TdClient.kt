@@ -1,186 +1,289 @@
 package org.ocsigram.lite.tdlib
 
 import android.content.Context
+import android.os.Build
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+import org.ocsigram.lite.BuildConfig
 import org.ocsigram.lite.common.AppError
+import org.ocsigram.lite.common.AppLogger
 import org.ocsigram.lite.common.Outcome
+import java.util.Locale
 import kotlin.coroutines.resume
 
 class TdClient(context: Context) {
+    private val applicationContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val updates = Channel<Any>(capacity = Channel.UNLIMITED)
+    private val updateChannel = Channel<TdApi.Update>(capacity = Channel.UNLIMITED)
+    private val mutableUpdates =
+        MutableSharedFlow<TdApi.Update>(extraBufferCapacity = 256)
     private val mutableAuthState = MutableStateFlow<AuthState>(AuthState.WaitParameters)
     private val mutableConnectionState =
         MutableStateFlow<ConnectionState>(ConnectionState.WaitingForNetwork)
-    private var client: Any? = null
+
+    @Volatile
+    private var client: Client? = null
+
+    private var parametersSent = false
 
     val authState: StateFlow<AuthState> = mutableAuthState.asStateFlow()
     val connectionState: StateFlow<ConnectionState> =
         mutableConnectionState.asStateFlow()
-    val apiId: Int
-    val apiHash: String
+    val updates: SharedFlow<TdApi.Update> = mutableUpdates.asSharedFlow()
+    val apiId: Int = BuildConfig.TDLIB_API_ID
+    val apiHash: String = BuildConfig.TDLIB_API_HASH
 
     init {
-        apiId = org.ocsigram.lite.BuildConfig.TDLIB_API_ID
-        apiHash = org.ocsigram.lite.BuildConfig.TDLIB_API_HASH
-
         scope.launch {
-            runCatching { System.loadLibrary("tdjni") }
-            createClient()
-            for (update in updates) {
-                handleUpdate(update)
-            }
-        }
-    }
-
-    suspend fun send(function: Any): Outcome<Any> =
-        suspendCancellableCoroutine { continuation ->
-            val activeClient = client
-            if (activeClient == null) {
-                continuation.resume(Outcome.Failure(AppError.Unknown()))
-                return@suspendCancellableCoroutine
+            try {
+                System.loadLibrary("tdjni")
+            } catch (throwable: Throwable) {
+                val error = AppError.Unknown(cause = throwable)
+                AppLogger.e("TdClient", "TDLib native library loading failed", throwable)
+                mutableAuthState.value = AuthState.Failed(error)
+                return@launch
             }
 
             try {
-                val clientClass = activeClient.javaClass
-                val send = clientClass.methods.firstOrNull {
-                    it.name == "send" &&
-                        it.parameterTypes.size == 3 &&
-                        it.parameterTypes[0].simpleName == "Function"
-                } ?: clientClass.methods.firstOrNull {
-                    it.name == "send" && it.parameterTypes.size == 3
-                }
+                Client.execute(
+                    TdApi.SetLogVerbosityLevel(
+                        if (BuildConfig.DEBUG) 3 else 1,
+                    ),
+                )
+            } catch (throwable: Throwable) {
+                AppLogger.e("TdClient", "Failed to set TDLib log verbosity", throwable)
+            }
 
-                if (send == null) {
-                    continuation.resume(Outcome.Failure(AppError.Unknown()))
-                    return@suspendCancellableCoroutine
-                }
+            if (apiId == 0) {
+                val error = AppError.Unknown(
+                    message = "api_id TDLib не задан",
+                )
+                AppLogger.e("TdClient", "TDLib api_id is zero")
+                mutableAuthState.value = AuthState.Failed(error)
+                return@launch
+            }
 
-                val resultHandler = java.lang.reflect.Proxy.newProxyInstance(
-                    activeClient.javaClass.classLoader,
-                    arrayOf(send.parameterTypes[1]),
-                ) { _, method, args ->
-                    if (method.name == "onResult" && continuation.isActive) {
-                        continuation.resume(Outcome.Success(args?.firstOrNull() ?: Unit))
+            client = Client.create(
+                { update ->
+                    if (update is TdApi.Update) {
+                        updateChannel.trySend(update)
                     }
-                    Unit
-                }
-                val exceptionHandler = java.lang.reflect.Proxy.newProxyInstance(
-                    activeClient.javaClass.classLoader,
-                    arrayOf(send.parameterTypes[2]),
-                ) { _, method, args ->
-                    val error = args?.firstOrNull()
-                    val code = readInt(error, "code")
-                    val message = readString(error, "message")
-                    if (method.name == "onException" && continuation.isActive) {
-                        continuation.resume(
-                            Outcome.Failure(ErrorMapper.fromTdError(code, message)),
-                        )
-                    }
-                    Unit
-                }
-                send.invoke(activeClient, function, resultHandler, exceptionHandler)
-            } catch (cause: Throwable) {
-                if (continuation.isActive) {
-                    continuation.resume(Outcome.Failure(AppError.Unknown(cause)))
-                }
+                },
+                { throwable ->
+                    AppLogger.e(
+                        "TdClient",
+                        "TDLib update handler exception",
+                        throwable,
+                    )
+                },
+                { throwable ->
+                    AppLogger.e(
+                        "TdClient",
+                        "TDLib request handler exception",
+                        throwable,
+                    )
+                },
+            )
+        }
+
+        scope.launch {
+            for (update in updateChannel) {
+                handleUpdate(update)
+                mutableUpdates.tryEmit(update)
             }
         }
+    }
+
+    suspend fun <R : TdApi.Object> send(
+        function: TdApi.Function<R>,
+    ): Outcome<R> = suspendCancellableCoroutine { continuation ->
+        val activeClient = client
+        if (activeClient == null) {
+            if (continuation.isActive) {
+                continuation.resume(
+                    Outcome.Failure(
+                        AppError.Unknown(message = "TDLib клиент не создан"),
+                    ),
+                )
+            }
+            return@suspendCancellableCoroutine
+        }
+
+        activeClient.send(
+            function,
+            { result ->
+                if (!continuation.isActive) return@send
+                val outcome = if (result is TdApi.Error) {
+                    Outcome.Failure(
+                        ErrorMapper.fromTdError(result.code, result.message),
+                    )
+                } else {
+                    try {
+                        @Suppress("UNCHECKED_CAST")
+                        Outcome.Success(result as R)
+                    } catch (throwable: Throwable) {
+                        Outcome.Failure(AppError.Unknown(cause = throwable))
+                    }
+                }
+                continuation.resume(outcome)
+            },
+            { throwable ->
+                if (continuation.isActive) {
+                    continuation.resume(
+                        Outcome.Failure(AppError.Unknown(cause = throwable)),
+                    )
+                }
+            },
+        )
+    }
 
     fun close() {
-        updates.close()
-        scope.cancel()
-    }
-
-    private fun createClient() {
-        runCatching {
-            val clientClass = Class.forName("org.drinkless.tdlib.Client")
-            val create = clientClass.methods.firstOrNull {
-                it.name == "create" &&
-                    it.parameterTypes.size == 3 &&
-                    it.parameterTypes[0].isInterface
-            } ?: return
-
-            val updateHandler = java.lang.reflect.Proxy.newProxyInstance(
-                clientClass.classLoader,
-                arrayOf(create.parameterTypes[0]),
-            ) { _, method, args ->
-                if (method.name == "onResult") {
-                    args?.firstOrNull()?.let(updates::trySend)
-                }
-                Unit
-            }
-            val exceptionHandler = java.lang.reflect.Proxy.newProxyInstance(
-                clientClass.classLoader,
-                arrayOf(create.parameterTypes[1]),
-            ) { _, _, _ -> Unit }
-            val closeHandler = java.lang.reflect.Proxy.newProxyInstance(
-                clientClass.classLoader,
-                arrayOf(create.parameterTypes[2]),
-            ) { _, _, _ -> Unit }
-            client = create.invoke(null, updateHandler, exceptionHandler, closeHandler)
+        val activeClient = client
+        if (activeClient == null) {
+            updateChannel.close()
+            scope.cancel()
+            return
         }
+        activeClient.send(TdApi.Close(), null, null)
     }
 
-    private fun handleUpdate(update: Any) {
-        val name = update.javaClass.simpleName
-        val authorizationState = readObject(update, "authorizationState")
-        if (authorizationState != null) {
-            mutableAuthState.value = mapAuthState(authorizationState.javaClass.simpleName)
+    private fun handleUpdate(update: TdApi.Update) {
+        if (update is TdApi.UpdateAuthorizationState) {
+            val authorizationState = update.authorizationState
+            val state = mapAuthState(authorizationState)
+            if (state == null) {
+                AppLogger.d("TdClient", "Authorization state update is unknown")
+            } else {
+                mutableAuthState.value = state
+                AppLogger.d("TdClient", "Authorization state changed: ${stateName(state)}")
+            }
+
+            if (authorizationState is TdApi.AuthorizationStateWaitTdlibParameters) {
+                sendTdlibParameters()
+            }
+            if (authorizationState is TdApi.AuthorizationStateClosed) {
+                updateChannel.close()
+                scope.cancel()
+            }
             return
         }
 
-        if (name == "UpdateConnectionState") {
-            val state = readObject(update, "state")
-            if (state != null) {
-                mutableConnectionState.value = mapConnectionState(state.javaClass.simpleName)
+        if (update is TdApi.UpdateConnectionState) {
+            val state = mapConnectionState(update.state)
+            if (state == null) {
+                AppLogger.d("TdClient", "Connection state update is unknown")
+            } else {
+                mutableConnectionState.value = state
+                AppLogger.d("TdClient", "Connection state changed: ${connectionStateName(state)}")
             }
         }
     }
 
-    private fun mapAuthState(name: String): AuthState = when (name) {
-        "AuthorizationStateWaitTdlibParameters" -> AuthState.WaitParameters
-        "AuthorizationStateWaitPhoneNumber" -> AuthState.WaitPhone
-        "AuthorizationStateWaitCode" -> AuthState.WaitCode
-        "AuthorizationStateWaitPassword" -> AuthState.WaitPassword
-        "AuthorizationStateWaitRegistration" -> AuthState.WaitRegistration
-        "AuthorizationStateReady" -> AuthState.Ready
-        "AuthorizationStateLoggingOut" -> AuthState.LoggingOut
-        "AuthorizationStateClosed" -> AuthState.Closed
-        else -> mutableAuthState.value
+    private fun sendTdlibParameters() {
+        if (parametersSent) return
+        parametersSent = true
+
+        val filesDirectory = applicationContext.filesDir.resolve("tdlib-files").apply {
+            mkdirs()
+        }.absolutePath
+        val databaseDirectory = applicationContext.filesDir.resolve("tdlib").apply {
+            mkdirs()
+        }.absolutePath
+        val parameters = TdApi.SetTdlibParameters(
+            false,
+            databaseDirectory,
+            filesDirectory,
+            ByteArray(0),
+            true,
+            true,
+            true,
+            false,
+            apiId,
+            apiHash,
+            Locale.getDefault().toLanguageTag(),
+            Build.MODEL,
+            Build.VERSION.RELEASE,
+            BuildConfig.VERSION_NAME,
+        )
+
+        val activeClient = client ?: return
+        activeClient.send(
+            parameters,
+            { result ->
+                if (result is TdApi.Error) {
+                    val error = ErrorMapper.fromTdError(result.code, result.message)
+                    AppLogger.e(
+                        "TdClient",
+                        "Failed to set TDLib parameters",
+                    )
+                    mutableAuthState.value = AuthState.Failed(error)
+                }
+            },
+            { throwable ->
+                val error = AppError.Unknown(cause = throwable)
+                AppLogger.e(
+                    "TdClient",
+                    "TDLib parameters request failed",
+                    throwable,
+                )
+                mutableAuthState.value = AuthState.Failed(error)
+            },
+        )
     }
 
-    private fun mapConnectionState(name: String): ConnectionState = when (name) {
-        "ConnectionStateWaitingForNetwork" -> ConnectionState.WaitingForNetwork
-        "ConnectionStateConnecting" -> ConnectionState.Connecting
-        "ConnectionStateConnectingToProxy" -> ConnectionState.ConnectingToProxy
-        "ConnectionStateUpdating" -> ConnectionState.Updating
-        "ConnectionStateReady" -> ConnectionState.Ready
-        else -> mutableConnectionState.value
+    private fun mapAuthState(state: TdApi.AuthorizationState): AuthState? = when (state) {
+        is TdApi.AuthorizationStateWaitTdlibParameters -> AuthState.WaitParameters
+        is TdApi.AuthorizationStateWaitPhoneNumber -> AuthState.WaitPhone
+        is TdApi.AuthorizationStateWaitCode -> AuthState.WaitCode
+        is TdApi.AuthorizationStateWaitPassword -> AuthState.WaitPassword
+        is TdApi.AuthorizationStateWaitRegistration -> AuthState.WaitRegistration
+        is TdApi.AuthorizationStateReady -> AuthState.Ready
+        is TdApi.AuthorizationStateLoggingOut -> AuthState.LoggingOut
+        is TdApi.AuthorizationStateClosed -> AuthState.Closed
+        else -> null
     }
 
-    private fun readObject(source: Any?, name: String): Any? {
-        if (source == null) return null
-        val field = source.javaClass.declaredFields.firstOrNull { it.name == name }
-            ?: return null
-        return runCatching {
-            field.isAccessible = true
-            field.get(source)
-        }.getOrNull()
+    private fun mapConnectionState(
+        state: TdApi.ConnectionState,
+    ): ConnectionState? = when (state) {
+        is TdApi.ConnectionStateWaitingForNetwork -> ConnectionState.WaitingForNetwork
+        is TdApi.ConnectionStateConnecting -> ConnectionState.Connecting
+        is TdApi.ConnectionStateConnectingToProxy -> ConnectionState.ConnectingToProxy
+        is TdApi.ConnectionStateUpdating -> ConnectionState.Updating
+        is TdApi.ConnectionStateReady -> ConnectionState.Ready
+        else -> null
     }
 
-    private fun readInt(source: Any?, name: String): Int =
-        (readObject(source, name) as? Number)?.toInt() ?: 0
+    private fun stateName(state: AuthState): String = when (state) {
+        AuthState.WaitParameters -> "WaitParameters"
+        AuthState.WaitPhone -> "WaitPhone"
+        AuthState.WaitCode -> "WaitCode"
+        AuthState.WaitPassword -> "WaitPassword"
+        AuthState.WaitRegistration -> "WaitRegistration"
+        AuthState.Ready -> "Ready"
+        AuthState.LoggingOut -> "LoggingOut"
+        AuthState.Closed -> "Closed"
+        is AuthState.Failed -> "Failed"
+    }
 
-    private fun readString(source: Any?, name: String): String? =
-        readObject(source, name) as? String
+    private fun connectionStateName(state: ConnectionState): String = when (state) {
+        ConnectionState.WaitingForNetwork -> "WaitingForNetwork"
+        ConnectionState.Connecting -> "Connecting"
+        ConnectionState.ConnectingToProxy -> "ConnectingToProxy"
+        ConnectionState.Updating -> "Updating"
+        ConnectionState.Ready -> "Ready"
+    }
 }

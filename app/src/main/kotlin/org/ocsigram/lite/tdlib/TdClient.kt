@@ -2,10 +2,10 @@ package org.ocsigram.lite.tdlib
 
 import android.content.Context
 import android.os.Build
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -58,6 +58,7 @@ class TdClient(context: Context) {
                 val error = AppError.Unknown(cause = throwable)
                 AppLogger.e("TdClient", "TDLib native library loading failed", throwable)
                 mutableAuthState.value = AuthState.Failed(error)
+                clientDeferred.completeExceptionally(throwable)
                 return@launch
             }
 
@@ -77,6 +78,9 @@ class TdClient(context: Context) {
                 )
                 AppLogger.e("TdClient", "TDLib api_id is zero")
                 mutableAuthState.value = AuthState.Failed(error)
+                clientDeferred.completeExceptionally(
+                    IllegalStateException("api_id TDLib не задан"),
+                )
                 return@launch
             }
 
@@ -108,7 +112,7 @@ class TdClient(context: Context) {
                 val error = AppError.Unknown(cause = throwable)
                 AppLogger.e("TdClient", "Failed to create TDLib client", throwable)
                 mutableAuthState.value = AuthState.Failed(error)
-                clientDeferred.completeException(throwable)
+                clientDeferred.completeExceptionally(throwable)
             }
         }
 
@@ -123,11 +127,20 @@ class TdClient(context: Context) {
     suspend fun <R : TdApi.Object> send(
         function: TdApi.Function<R>,
     ): Outcome<R> = suspendCancellableCoroutine { continuation ->
+        if (scope.coroutineContext[Job]?.isActive != true) {
+            if (continuation.isActive) {
+                continuation.resume(
+                    Outcome.Failure(
+                        AppError.Unknown(message = "TDLib клиент закрыт"),
+                    ),
+                )
+            }
+            return@suspendCancellableCoroutine
+        }
+
         scope.launch {
             val activeClient = try {
                 clientDeferred.await()
-            } catch (throwable: CancellationException) {
-                throw throwable
             } catch (throwable: Throwable) {
                 if (continuation.isActive) {
                     continuation.resume(
@@ -137,32 +150,51 @@ class TdClient(context: Context) {
                 return@launch
             }
 
-            activeClient.send(
-                function,
-                { result ->
-                    if (!continuation.isActive) return@send
-                    val outcome = if (result is TdApi.Error) {
+            if (scope.coroutineContext[Job]?.isActive != true) {
+                if (continuation.isActive) {
+                    continuation.resume(
                         Outcome.Failure(
-                            ErrorMapper.fromTdError(result.code, result.message),
-                        )
-                    } else {
-                        try {
-                            @Suppress("UNCHECKED_CAST")
-                            Outcome.Success(result as R)
-                        } catch (throwable: Throwable) {
-                            Outcome.Failure(AppError.Unknown(cause = throwable))
+                            AppError.Unknown(message = "TDLib клиент закрыт"),
+                        ),
+                    )
+                }
+                return@launch
+            }
+
+            try {
+                activeClient.send(
+                    function,
+                    { result ->
+                        if (!continuation.isActive) return@send
+                        val outcome = if (result is TdApi.Error) {
+                            Outcome.Failure(
+                                ErrorMapper.fromTdError(result.code, result.message),
+                            )
+                        } else {
+                            try {
+                                @Suppress("UNCHECKED_CAST")
+                                Outcome.Success(result as R)
+                            } catch (throwable: Throwable) {
+                                Outcome.Failure(AppError.Unknown(cause = throwable))
+                            }
                         }
-                    }
-                    continuation.resume(outcome)
-                },
-                { throwable ->
-                    if (continuation.isActive) {
-                        continuation.resume(
-                            Outcome.Failure(AppError.Unknown(cause = throwable)),
-                        )
-                    }
-                },
-            )
+                        continuation.resume(outcome)
+                    },
+                    { throwable ->
+                        if (continuation.isActive) {
+                            continuation.resume(
+                                Outcome.Failure(AppError.Unknown(cause = throwable)),
+                            )
+                        }
+                    },
+                )
+            } catch (throwable: Throwable) {
+                if (continuation.isActive) {
+                    continuation.resume(
+                        Outcome.Failure(AppError.Unknown(cause = throwable)),
+                    )
+                }
+            }
         }
     }
 

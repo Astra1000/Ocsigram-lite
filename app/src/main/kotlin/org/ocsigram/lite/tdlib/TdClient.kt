@@ -2,6 +2,8 @@ package org.ocsigram.lite.tdlib
 
 import android.content.Context
 import android.os.Build
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,7 +38,9 @@ class TdClient(context: Context) {
 
     @Volatile
     private var client: Client? = null
+    private val clientDeferred = CompletableDeferred<Client>()
 
+    @Volatile
     private var parametersSent = false
 
     val authState: StateFlow<AuthState> = mutableAuthState.asStateFlow()
@@ -76,27 +80,36 @@ class TdClient(context: Context) {
                 return@launch
             }
 
-            client = Client.create(
-                { update ->
-                    if (update is TdApi.Update) {
-                        updateChannel.trySend(update)
-                    }
-                },
-                { throwable ->
-                    AppLogger.e(
-                        "TdClient",
-                        "TDLib update handler exception",
-                        throwable,
-                    )
-                },
-                { throwable ->
-                    AppLogger.e(
-                        "TdClient",
-                        "TDLib request handler exception",
-                        throwable,
-                    )
-                },
-            )
+            try {
+                val createdClient = Client.create(
+                    { update ->
+                        if (update is TdApi.Update) {
+                            updateChannel.trySend(update)
+                        }
+                    },
+                    { throwable ->
+                        AppLogger.e(
+                            "TdClient",
+                            "TDLib update handler exception",
+                            throwable,
+                        )
+                    },
+                    { throwable ->
+                        AppLogger.e(
+                            "TdClient",
+                            "TDLib request handler exception",
+                            throwable,
+                        )
+                    },
+                )
+                client = createdClient
+                clientDeferred.complete(createdClient)
+            } catch (throwable: Throwable) {
+                val error = AppError.Unknown(cause = throwable)
+                AppLogger.e("TdClient", "Failed to create TDLib client", throwable)
+                mutableAuthState.value = AuthState.Failed(error)
+                clientDeferred.completeException(throwable)
+            }
         }
 
         scope.launch {
@@ -110,44 +123,47 @@ class TdClient(context: Context) {
     suspend fun <R : TdApi.Object> send(
         function: TdApi.Function<R>,
     ): Outcome<R> = suspendCancellableCoroutine { continuation ->
-        val activeClient = client
-        if (activeClient == null) {
-            if (continuation.isActive) {
-                continuation.resume(
-                    Outcome.Failure(
-                        AppError.Unknown(message = "TDLib клиент не создан"),
-                    ),
-                )
-            }
-            return@suspendCancellableCoroutine
-        }
-
-        activeClient.send(
-            function,
-            { result ->
-                if (!continuation.isActive) return@send
-                val outcome = if (result is TdApi.Error) {
-                    Outcome.Failure(
-                        ErrorMapper.fromTdError(result.code, result.message),
-                    )
-                } else {
-                    try {
-                        @Suppress("UNCHECKED_CAST")
-                        Outcome.Success(result as R)
-                    } catch (throwable: Throwable) {
-                        Outcome.Failure(AppError.Unknown(cause = throwable))
-                    }
-                }
-                continuation.resume(outcome)
-            },
-            { throwable ->
+        scope.launch {
+            val activeClient = try {
+                clientDeferred.await()
+            } catch (throwable: CancellationException) {
+                throw throwable
+            } catch (throwable: Throwable) {
                 if (continuation.isActive) {
                     continuation.resume(
                         Outcome.Failure(AppError.Unknown(cause = throwable)),
                     )
                 }
-            },
-        )
+                return@launch
+            }
+
+            activeClient.send(
+                function,
+                { result ->
+                    if (!continuation.isActive) return@send
+                    val outcome = if (result is TdApi.Error) {
+                        Outcome.Failure(
+                            ErrorMapper.fromTdError(result.code, result.message),
+                        )
+                    } else {
+                        try {
+                            @Suppress("UNCHECKED_CAST")
+                            Outcome.Success(result as R)
+                        } catch (throwable: Throwable) {
+                            Outcome.Failure(AppError.Unknown(cause = throwable))
+                        }
+                    }
+                    continuation.resume(outcome)
+                },
+                { throwable ->
+                    if (continuation.isActive) {
+                        continuation.resume(
+                            Outcome.Failure(AppError.Unknown(cause = throwable)),
+                        )
+                    }
+                },
+            )
+        }
     }
 
     fun close() {
@@ -193,55 +209,80 @@ class TdClient(context: Context) {
     }
 
     private fun sendTdlibParameters() {
-        if (parametersSent) return
-        parametersSent = true
+        scope.launch {
+            if (parametersSent) return@launch
 
-        val filesDirectory = applicationContext.filesDir.resolve("tdlib-files").apply {
-            mkdirs()
-        }.absolutePath
-        val databaseDirectory = applicationContext.filesDir.resolve("tdlib").apply {
-            mkdirs()
-        }.absolutePath
-        val parameters = TdApi.SetTdlibParameters(
-            false,
-            databaseDirectory,
-            filesDirectory,
-            ByteArray(0),
-            true,
-            true,
-            true,
-            false,
-            apiId,
-            apiHash,
-            Locale.getDefault().toLanguageTag(),
-            Build.MODEL,
-            Build.VERSION.RELEASE,
-            BuildConfig.VERSION_NAME,
-        )
+            val activeClient = try {
+                clientDeferred.await()
+            } catch (throwable: Throwable) {
+                AppLogger.e(
+                    "TdClient",
+                    "TDLib client creation failed before parameters",
+                    throwable,
+                )
+                return@launch
+            }
 
-        val activeClient = client ?: return
-        activeClient.send(
-            parameters,
-            { result ->
-                if (result is TdApi.Error) {
-                    val error = ErrorMapper.fromTdError(result.code, result.message)
+            val filesDirectory = applicationContext.filesDir.resolve("tdlib-files").apply {
+                mkdirs()
+            }.absolutePath
+            val databaseDirectory = applicationContext.filesDir.resolve("tdlib").apply {
+                mkdirs()
+            }.absolutePath
+            val parameters = TdApi.SetTdlibParameters(
+                false,
+                databaseDirectory,
+                filesDirectory,
+                ByteArray(0),
+                true,
+                true,
+                true,
+                false,
+                apiId,
+                apiHash,
+                Locale.getDefault().toLanguageTag(),
+                Build.MODEL,
+                Build.VERSION.RELEASE,
+                BuildConfig.VERSION_NAME,
+            )
+
+            synchronized(this@TdClient) {
+                if (parametersSent) return@synchronized
+                try {
+                    activeClient.send(
+                        parameters,
+                        { result ->
+                            if (result is TdApi.Error) {
+                                val error = ErrorMapper.fromTdError(result.code, result.message)
+                                AppLogger.e(
+                                    "TdClient",
+                                    "Failed to set TDLib parameters",
+                                )
+                                mutableAuthState.value = AuthState.Failed(error)
+                            }
+                        },
+                        { throwable ->
+                            val error = AppError.Unknown(cause = throwable)
+                            AppLogger.e(
+                                "TdClient",
+                                "TDLib parameters request failed",
+                                throwable,
+                            )
+                            mutableAuthState.value = AuthState.Failed(error)
+                        },
+                    )
+                    parametersSent = true
+                } catch (throwable: Throwable) {
+                    val error = AppError.Unknown(cause = throwable)
                     AppLogger.e(
                         "TdClient",
-                        "Failed to set TDLib parameters",
+                        "TDLib parameters send failed",
+                        throwable,
                     )
                     mutableAuthState.value = AuthState.Failed(error)
                 }
-            },
-            { throwable ->
-                val error = AppError.Unknown(cause = throwable)
-                AppLogger.e(
-                    "TdClient",
-                    "TDLib parameters request failed",
-                    throwable,
-                )
-                mutableAuthState.value = AuthState.Failed(error)
-            },
-        )
+            }
+        }
     }
 
     private fun mapAuthState(state: TdApi.AuthorizationState): AuthState? = when (state) {

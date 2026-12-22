@@ -84,9 +84,10 @@ fun OcsiRoot(container: AppContainer) {
 private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel) {
     var phone by remember { mutableStateOf("") }
     val context = LocalContext.current
-    val screenKey = stateScreenKey(state)
 
-    BackHandler(enabled = true) {
+    BackHandler(
+        enabled = stateScreenKey(state) in setOf("code", "password", "registration", "email", "email_code"),
+    ) {
         when (state.authState) {
             is AuthState.WaitCode,
             is AuthState.WaitPassword,
@@ -113,21 +114,26 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel) {
                     OcsiLoadingIndicator()
                 }
             } else {
-                AnimatedContent(targetState = screenKey, label = "authScreen") { key ->
+                AnimatedContent(
+                    targetState = state,
+                    contentKey = { stateScreenKey(it) },
+                    label = "authScreen",
+                ) { shown ->
+                    val key = stateScreenKey(shown)
                     when (key) {
                         "welcome" -> WelcomeScreen(onContinue = viewModel::continueWelcome)
                         "loading" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             OcsiLoadingIndicator()
                         }
                         "phone" -> PhoneScreen(
-                            state = state,
+                            state = shown,
                             phone = phone,
                             onPhoneChange = { phone = it },
                             onSubmit = viewModel::submitPhone,
                             onBack = viewModel::editPhone,
                         )
                         "code" -> {
-                            val waitCode = state.authState as AuthState.WaitCode
+                            val waitCode = shown.authState as AuthState.WaitCode
                             val deliveryText = when (waitCode.delivery) {
                                 CodeDelivery.TELEGRAM_APP -> stringResource(R.string.code_telegram)
                                 CodeDelivery.SMS -> stringResource(R.string.code_sms, waitCode.phoneNumber)
@@ -135,7 +141,7 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel) {
                                 CodeDelivery.OTHER -> stringResource(R.string.code_other)
                             }
                             CodeScreen(
-                                state = state,
+                                state = shown,
                                 deliveryText = deliveryText,
                                 length = waitCode.length,
                                 canResend = waitCode.canResend,
@@ -146,18 +152,18 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel) {
                             )
                         }
                         "password" -> {
-                            val waitPassword = state.authState as AuthState.WaitPassword
+                            val waitPassword = shown.authState as AuthState.WaitPassword
                             PasswordScreen(
-                                state = state,
+                                state = shown,
                                 hint = waitPassword.hint,
                                 onSubmit = viewModel::submitPassword,
                                 onEditPhone = viewModel::editPhone,
                             )
                         }
                         "registration" -> {
-                            val registration = state.authState as AuthState.WaitRegistration
+                            val registration = shown.authState as AuthState.WaitRegistration
                             RegistrationScreen(
-                                state = state,
+                                state = shown,
                                 termsText = registration.termsText,
                                 minUserAge = registration.minUserAge,
                                 onRegister = viewModel::registerUser,
@@ -165,14 +171,14 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel) {
                             )
                         }
                         "email" -> EmailScreen(
-                            state = state,
+                            state = shown,
                             onSubmit = viewModel::submitEmail,
                             onEditPhone = viewModel::editPhone,
                         )
                         "email_code" -> {
-                            val emailCode = state.authState as AuthState.WaitEmailCode
+                            val emailCode = shown.authState as AuthState.WaitEmailCode
                             EmailCodeScreen(
-                                state = state,
+                                state = shown,
                                 emailPattern = emailCode.emailPattern,
                                 length = emailCode.length,
                                 onSubmit = viewModel::submitEmailCode,
@@ -181,10 +187,10 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel) {
                             )
                         }
                         "unsupported" -> UnsupportedContent(viewModel)
-                        "failed" -> FailedContent(state, context)
+                        "failed" -> FailedContent(shown, context)
                         "home" -> HomePlaceholderScreen(
-                            isLoggingOut = state.isLoggingOut,
-                            logoutFailed = state.transientError != null,
+                            isLoggingOut = shown.isLoggingOut,
+                            logoutFailed = shown.transientError != null,
                             onLogOut = viewModel::logOut,
                         )
                     }

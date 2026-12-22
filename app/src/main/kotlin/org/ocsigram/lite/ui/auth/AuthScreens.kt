@@ -1,5 +1,11 @@
 package org.ocsigram.lite.ui.auth
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.ui.text.style.TextAlign
+import org.ocsigram.lite.ui.design.OcsiHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -42,17 +48,27 @@ import org.ocsigram.lite.ui.design.foundation.OcsiSpace
 fun WelcomeScreen(onContinue: () -> Unit) {
     OcsiBackground(Modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.align(Alignment.Center).widthIn(max = 480.dp).padding(OcsiSpace.extraLarge),
+            modifier = Modifier.align(Alignment.Center).safeDrawingPadding().widthIn(max = 480.dp)
+                .verticalScroll(rememberScrollState()).padding(OcsiSpace.extraLarge),
             verticalArrangement = Arrangement.spacedBy(OcsiSpace.large),
-            horizontalAlignment = Alignment.Start,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            OcsiHeader(Icons.AutoMirrored.Filled.Send, androidx.compose.ui.res.stringResource(R.string.welcome_title))
             Text(
-                androidx.compose.ui.res.stringResource(R.string.welcome_title),
-                style = androidx.compose.material3.MaterialTheme.typography.headlineMedium,
+                androidx.compose.ui.res.stringResource(R.string.welcome_paragraph_1),
+                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
-            Text(androidx.compose.ui.res.stringResource(R.string.welcome_paragraph_1))
-            Text(androidx.compose.ui.res.stringResource(R.string.welcome_paragraph_2))
-            Text(androidx.compose.ui.res.stringResource(R.string.welcome_paragraph_3))
+            Text(
+                androidx.compose.ui.res.stringResource(R.string.welcome_paragraph_2),
+                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                androidx.compose.ui.res.stringResource(R.string.welcome_paragraph_3),
+                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
             OcsiButton(
                 text = androidx.compose.ui.res.stringResource(R.string.welcome_continue),
                 onClick = onContinue,
@@ -86,11 +102,7 @@ fun PhoneScreen(
         else -> null
     }
     AuthCard {
-        Text(
-            androidx.compose.ui.res.stringResource(R.string.login_title),
-            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-        )
-        Text(androidx.compose.ui.res.stringResource(R.string.login_phone_subtitle))
+        OcsiHeader(Icons.Filled.Phone, androidx.compose.ui.res.stringResource(R.string.login_title), androidx.compose.ui.res.stringResource(R.string.login_phone_subtitle))
         Spacer(Modifier.height(OcsiSpace.large))
         OcsiTextField(
             value = rawPhone,
@@ -145,15 +157,10 @@ fun CodeScreen(
     }
     LaunchedEffect(code, length) {
         val limitReached = length != null && code.length == length
-        val hasMinimum = length == null && code.length >= 4
-        if (limitReached || hasMinimum) onSubmit(code)
+        if (limitReached) onSubmit(code)
     }
     AuthCard {
-        Text(
-            androidx.compose.ui.res.stringResource(R.string.code_title),
-            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-        )
-        Text(deliveryText)
+        OcsiHeader(Icons.AutoMirrored.Filled.Send, androidx.compose.ui.res.stringResource(R.string.code_title), deliveryText)
         Spacer(Modifier.height(OcsiSpace.large))
         OcsiTextField(
             value = code,
@@ -202,11 +209,7 @@ fun PasswordScreen(
         androidx.compose.ui.res.stringResource(R.string.invalid_password)
     } else null
     AuthCard {
-        Text(
-            androidx.compose.ui.res.stringResource(R.string.password_title),
-            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-        )
-        Text(androidx.compose.ui.res.stringResource(R.string.password_subtitle))
+        OcsiHeader(Icons.Filled.Lock, androidx.compose.ui.res.stringResource(R.string.password_title), androidx.compose.ui.res.stringResource(R.string.password_subtitle))
         Spacer(Modifier.height(OcsiSpace.large))
         OcsiTextField(
             value = password,
@@ -217,6 +220,15 @@ fun PasswordScreen(
             },
             onValueChange = { password = it },
             visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                TextButton(onClick = { visible = !visible }) {
+                    Text(
+                        androidx.compose.ui.res.stringResource(
+                            if (visible) R.string.hide_password_short else R.string.show_password_short,
+                        ),
+                    )
+                }
+            },
         )
         Spacer(Modifier.height(OcsiSpace.large))
         OcsiButton(
@@ -233,11 +245,10 @@ fun PasswordScreen(
 
 @Composable
 private fun AuthCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    OcsiBackground(
-        Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
-    ) {
+    OcsiBackground(Modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.align(Alignment.Center).widthIn(max = 480.dp).verticalScroll(rememberScrollState()).padding(OcsiSpace.extraLarge),
+            modifier = Modifier.align(Alignment.Center).safeDrawingPadding().imePadding()
+                .widthIn(max = 480.dp).verticalScroll(rememberScrollState()).padding(OcsiSpace.extraLarge),
         ) {
             OcsiCard(modifier = Modifier.fillMaxWidth(), content = content)
         }

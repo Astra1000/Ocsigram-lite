@@ -1,5 +1,10 @@
 package org.ocsigram.lite.ui.design
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,10 +52,10 @@ fun OcsiButton(
     loading: Boolean = false,
     onClick: () -> Unit,
 ) {
-    FilledTonalButton(
+    Button(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = OcsiSize.buttonHeight),
+            .heightIn(min = 56.dp),
         enabled = enabled && !loading,
         onClick = onClick,
     ) {
@@ -85,6 +90,7 @@ fun OcsiTextField(
         supportingText = supportingText?.let { { Text(it) } },
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
+        shape = RoundedCornerShape(20.dp),
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
         visualTransformation = visualTransformation,
@@ -140,11 +146,41 @@ fun OcsiCard(
 ) {
     Card(
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.82f),
+        ),
         modifier = modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(OcsiSpace.large)) {
+        Column(modifier = Modifier.padding(OcsiSpace.extraLarge)) {
             content()
+        }
+    }
+}
+
+@Composable
+fun OcsiHeader(icon: ImageVector, title: String, subtitle: String? = null) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(OcsiSpace.medium),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(88.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(40.dp))
+            }
+        }
+        Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        if (subtitle != null) {
+            Text(
+                subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

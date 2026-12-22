@@ -67,4 +67,6 @@
     <string name="logout_confirm">Выйти</string>
     <string name="logout_cancel">Отмена</string>
     <string name="logout_failed">Не удалось выйти. Проверьте подключение к сети.</string>
+    <string name="show_password_short">Показать</string>
+    <string name="hide_password_short">Скрыть</string>
 </resources>

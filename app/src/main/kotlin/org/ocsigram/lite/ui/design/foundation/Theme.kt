@@ -56,7 +56,7 @@ val OcsiShapes = Shapes(
 @Composable
 fun OcsiGramTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current

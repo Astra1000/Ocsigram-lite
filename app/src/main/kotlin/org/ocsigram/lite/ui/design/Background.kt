@@ -1,5 +1,8 @@
 package org.ocsigram.lite.ui.design
 
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -10,30 +13,29 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-/**
- * Временный фон-заготовка под дальнейшую доработку владельцем.
- */
 @Composable
 fun OcsiBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    val surface = MaterialTheme.colorScheme.surface
-    val surfaceLowest = MaterialTheme.colorScheme.surfaceContainerLowest
-    val glow = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
-    val brush = Brush.radialGradient(
-        colors = listOf(glow, Color.Transparent),
-        center = Offset(0.5f, 0f),
-        radius = 900f,
-    )
+    val colors = MaterialTheme.colorScheme
     Box(
-        modifier = modifier.background(
-            Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0f to surface,
-                    1f to surfaceLowest,
-                ),
-            ),
-        ),
+        modifier = modifier
+            .background(colors.surface)
+            .drawBehind {
+                fun blob(color: Color, x: Float, y: Float, r: Float) {
+                    val center = Offset(size.width * x, size.height * y)
+                    val radius = size.width * r
+                    drawCircle(
+                        Brush.radialGradient(listOf(color, Color.Transparent), center, radius),
+                        radius,
+                        center,
+                    )
+                }
+                blob(colors.primaryContainer.copy(alpha = 0.7f), 0.05f, 0.08f, 0.85f)
+                blob(colors.secondaryContainer.copy(alpha = 0.6f), 1f, 0.3f, 0.75f)
+                blob(colors.primaryContainer.copy(alpha = 0.4f), 0.2f, 0.95f, 0.9f)
+            },
     ) {
-        Box(modifier = Modifier.matchParentSize().background(brush))
-        content()
+        CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+            content()
+        }
     }
 }

@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.ocsigram.lite.analytics.Analytics
+import org.ocsigram.lite.data.auth.AuthRepository
 import org.ocsigram.lite.settings.AppSettings
 import org.ocsigram.lite.tdlib.TdClient
 
@@ -16,6 +17,7 @@ class AppContainer(context: Context) {
     val appSettings = AppSettings(applicationContext)
     val analytics = Analytics(applicationContext)
     val tdClient = TdClient(applicationContext)
+    val authRepository = AuthRepository(tdClient)
 
     init {
         scope.launch {

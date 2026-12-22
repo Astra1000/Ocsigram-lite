@@ -20,6 +20,13 @@ object ErrorMapper {
             normalized.contains("PASSWORD_HASH_INVALID") ||
                 normalized.contains("PASSWORD_INVALID") ->
                 AppError.InvalidPassword
+                normalized.contains("EMAIL_ADDRESS_INVALID") ||
+                    normalized.contains("EMAIL_INVALID") ->
+                    AppError.InvalidEmail
+                normalized.contains("NAME_INVALID") ||
+                    normalized.contains("FIRSTNAME_INVALID") ||
+                    normalized.contains("LASTNAME_INVALID") ->
+                    AppError.InvalidName
             normalized.contains("PHONE_CODE_EXPIRED") ||
                 normalized.contains("AUTH_CODE_EXPIRED") ||
                 normalized.contains("CODE_EXPIRED") ->

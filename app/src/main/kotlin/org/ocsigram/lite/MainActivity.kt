@@ -5,22 +5,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.compose.runtime.LaunchedEffect
 import org.ocsigram.lite.ui.design.foundation.OcsiGramTheme
-import org.ocsigram.lite.ui.design.OcsiFoundationPreview
+import org.ocsigram.lite.ui.OcsiRoot
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        splash.setKeepOnScreenCondition { false }
         enableEdgeToEdge()
         setContent {
             OcsiGramTheme {
-                LaunchedEffect(Unit) {
-                    val application = application as OcsiApp
-                    application.container.analytics.logScreen("design_gallery")
-                }
-                OcsiFoundationPreview()
+                OcsiRoot(application.container)
             }
         }
     }

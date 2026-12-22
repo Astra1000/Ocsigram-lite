@@ -15,3 +15,5 @@ build/
 !/config/tdlib.properties.example
 
 /app/google-services.json
+
+/docs/

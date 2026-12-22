@@ -7,6 +7,8 @@ sealed interface AppError {
     data object InvalidPhoneNumber : AppError
     data object InvalidCode : AppError
     data object InvalidPassword : AppError
+    data object InvalidEmail : AppError
+    data object InvalidName : AppError
     data object CodeExpired : AppError
     data object Offline : AppError
     data class Server(val code: Int) : AppError

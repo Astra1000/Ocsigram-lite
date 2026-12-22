@@ -9,9 +9,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -21,44 +25,39 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import org.ocsigram.lite.R
 import org.ocsigram.lite.ui.design.foundation.OcsiSize
 import org.ocsigram.lite.ui.design.foundation.OcsiSpace
 
 @Composable
-fun OcsiPrimaryButton(
-    text: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    Button(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = OcsiSize.buttonHeight),
-        enabled = enabled,
-        onClick = onClick,
-    ) {
-        Text(text)
-    }
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun OcsiLoadingIndicator(modifier: Modifier = Modifier) {
+    CircularWavyProgressIndicator(modifier = modifier)
 }
 
 @Composable
-fun OcsiSecondaryButton(
+fun OcsiButton(
     text: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    loading: Boolean = false,
     onClick: () -> Unit,
 ) {
     FilledTonalButton(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = OcsiSize.buttonHeight),
-        enabled = enabled,
+        enabled = enabled && !loading,
         onClick = onClick,
     ) {
-        Text(text)
+        if (loading) {
+            OcsiLoadingIndicator(modifier = Modifier.size(24.dp))
+        } else {
+            Text(text)
+        }
     }
 }
 
@@ -71,6 +70,10 @@ fun OcsiTextField(
     isError: Boolean = false,
     onValueChange: (String) -> Unit,
     supportingText: String? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     OutlinedTextField(
         value = value,
@@ -81,6 +84,51 @@ fun OcsiTextField(
         supportingText = supportingText?.let { { Text(it) } },
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        visualTransformation = visualTransformation,
+        trailingIcon = trailingIcon,
+    )
+}
+
+@Composable
+fun OcsiDialog(
+    title: String,
+    text: String,
+    confirmText: String,
+    dismissText: String?,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    loading: Boolean = false,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!loading) onDismiss() },
+        title = { Text(title) },
+        text = {
+            if (loading) {
+                OcsiLoadingIndicator(modifier = Modifier.size(32.dp))
+            } else {
+                Text(text)
+            }
+        },
+        confirmButton = {
+            FilledTonalButton(
+                enabled = !loading,
+                onClick = onConfirm,
+            ) {
+                Text(confirmText)
+            }
+        },
+        dismissButton = dismissText?.let {
+            {
+                FilledTonalButton(
+                    enabled = !loading,
+                    onClick = onDismiss,
+                ) {
+                    Text(it)
+                }
+            }
+        },
     )
 }
 
@@ -90,7 +138,7 @@ fun OcsiCard(
     content: @Composable () -> Unit,
 ) {
     Card(
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(),
         modifier = modifier.fillMaxWidth(),
     ) {

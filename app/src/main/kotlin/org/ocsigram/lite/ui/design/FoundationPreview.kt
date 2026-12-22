@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import org.ocsigram.lite.ui.design.foundation.OcsiGramTheme
 import org.ocsigram.lite.ui.design.foundation.OcsiSpace
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 @Composable
 fun OcsiFoundationPreview() {
@@ -31,8 +33,8 @@ fun OcsiFoundationPreview() {
                 onValueChange = setText,
             )
         }
-        OcsiPrimaryButton(text = "Основная кнопка", onClick = {})
-        OcsiSecondaryButton(text = "Дополнительная кнопка", onClick = {})
+        OcsiButton(text = "Основная кнопка", onClick = {})
+        OcsiButton(text = "В загрузке", loading = true, onClick = {})
         OcsiTextField(
             value = "",
             label = "Ошибка",

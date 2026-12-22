@@ -181,7 +181,7 @@ class TdClient(context: Context) {
             try {
                 val createdClient = Client.create(
                     { update ->
-                        updateChannel.trySend(update)
+                        if (update is TdApi.Update) updateChannel.trySend(update)
                     },
                     { throwable ->
                         AppLogger.e("TdClient", "TDLib update handler exception", throwable)

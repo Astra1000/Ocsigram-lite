@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -60,8 +61,8 @@ fun OcsiRoot(container: AppContainer) {
         },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(screenKey(state)) {
-        val name = when (screenKey(state)) {
+    LaunchedEffect(stateScreenKey(state)) {
+        val name = when (stateScreenKey(state)) {
             "welcome" -> "welcome"
             "phone" -> "login_phone"
             "code" -> "login_code"

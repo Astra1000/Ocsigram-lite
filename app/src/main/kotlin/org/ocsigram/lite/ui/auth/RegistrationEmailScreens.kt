@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import org.ocsigram.lite.R
 import org.ocsigram.lite.ui.design.OcsiBackground
 import org.ocsigram.lite.ui.design.OcsiButton
@@ -221,20 +222,20 @@ private fun RegistrationPreview() {
     OcsiGramTheme(dynamicColor = false) {
         RegistrationScreen(AuthUiState(), "Telegram terms", 18, { _, _ -> }, {})
     }
+}
 
-    @Preview
-    @Composable
-    private fun EmailPreview() {
-        OcsiGramTheme(dynamicColor = false) {
-            EmailScreen(AuthUiState(), {}, {})
-        }
+@Preview
+@Composable
+private fun EmailPreview() {
+    OcsiGramTheme(dynamicColor = false) {
+        EmailScreen(AuthUiState(), {}, {})
     }
+}
 
-    @Preview
-    @Composable
-    private fun EmailCodePreview() {
-        OcsiGramTheme(dynamicColor = false) {
-            EmailCodeScreen(AuthUiState(), "t***@example.com", 6, { _ -> }, {}, {})
-        }
+@Preview
+@Composable
+private fun EmailCodePreview() {
+    OcsiGramTheme(dynamicColor = false) {
+        EmailCodeScreen(AuthUiState(), "t***@example.com", 6, { _ -> }, {}, {})
     }
 }

@@ -16,7 +16,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             OcsiGramTheme {
-                OcsiRoot(application.container)
+                OcsiRoot((application as OcsiApp).container)
             }
         }
     }

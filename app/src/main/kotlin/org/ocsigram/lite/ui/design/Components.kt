@@ -3,6 +3,7 @@ package org.ocsigram.lite.ui.design
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -27,11 +28,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import org.ocsigram.lite.R
 import org.ocsigram.lite.ui.design.foundation.OcsiSize
 import org.ocsigram.lite.ui.design.foundation.OcsiSpace
 
-@Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun OcsiLoadingIndicator(modifier: Modifier = Modifier) {
@@ -135,7 +136,7 @@ fun OcsiDialog(
 @Composable
 fun OcsiCard(
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
         shape = MaterialTheme.shapes.extraLarge,

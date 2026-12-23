@@ -39,6 +39,8 @@ import org.ocsigram.lite.ui.design.OcsiBackground
 import org.ocsigram.lite.ui.design.OcsiButton
 import org.ocsigram.lite.ui.design.OcsiCard
 import org.ocsigram.lite.ui.design.OcsiTextField
+import org.ocsigram.lite.ui.design.OcsiNavButtons
+import org.ocsigram.lite.ui.design.OcsiEyeButton
 import org.ocsigram.lite.ui.design.foundation.OcsiGramTheme
 import org.ocsigram.lite.ui.design.foundation.OcsiSpace
 import androidx.compose.material3.MaterialShapes
@@ -92,6 +94,7 @@ fun PhoneScreen(
     phone: String,
 ) {
     var rawPhone by remember(phone) { mutableStateOf(phone) }
+    var phoneVisible by remember { mutableStateOf(false) }
     var remainingFlood by remember(state.floodWaitEndsAt) {
         mutableStateOf(remainingSeconds(state.floodWaitEndsAt))
     }
@@ -122,23 +125,21 @@ fun PhoneScreen(
             supportingText = errorText ?: androidx.compose.ui.res.stringResource(R.string.phone_hint),
             onValueChange = { rawPhone = it.take(24); onPhoneChange(rawPhone) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            visualTransformation = if (phoneVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = { OcsiEyeButton(phoneVisible) { phoneVisible = !phoneVisible } },
         )
         Spacer(Modifier.height(OcsiSpace.large))
-        OcsiButton(
-            text = if (blocked) {
+        OcsiNavButtons(
+            nextText = if (blocked) {
                 androidx.compose.ui.res.stringResource(R.string.retry_wait, remainingFlood)
             } else {
                 androidx.compose.ui.res.stringResource(R.string.action_next)
             },
-            enabled = valid && !blocked,
+            onBack = onBack,
+            nextEnabled = valid && !blocked,
             loading = state.isBusy,
-            onClick = { onSubmit(rawPhone) },
+            onNext = { onSubmit(rawPhone) },
         )
-        if (state.editingPhone) {
-            TextButton(onClick = onBack) {
-                Text(androidx.compose.ui.res.stringResource(R.string.back))
-            }
-        }
     }
 }
 
@@ -210,11 +211,12 @@ fun CodeScreen(
         TextButton(onClick = onEditPhone) {
             Text(androidx.compose.ui.res.stringResource(R.string.change_phone))
         }
-        OcsiButton(
-            text = androidx.compose.ui.res.stringResource(R.string.action_next),
-            enabled = code.length >= 4,
+        OcsiNavButtons(
+            nextText = androidx.compose.ui.res.stringResource(R.string.action_next),
+            onBack = onEditPhone,
+            nextEnabled = code.length >= 4,
             loading = state.isBusy,
-            onClick = { onSubmit(code) },
+            onNext = { onSubmit(code) },
         )
     }
 }
@@ -248,25 +250,15 @@ fun PasswordScreen(
             },
             onValueChange = { password = it },
             visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-            trailingIcon = {
-                TextButton(onClick = { visible = !visible }) {
-                    Text(
-                        androidx.compose.ui.res.stringResource(
-                            if (visible) R.string.hide_password_short else R.string.show_password_short,
-                        ),
-                    )
-                }
-            },
+            trailingIcon = { OcsiEyeButton(visible) { visible = !visible } },
         )
         Spacer(Modifier.height(OcsiSpace.large))
-        TextButton(onClick = onEditPhone) {
-            Text(androidx.compose.ui.res.stringResource(R.string.change_phone))
-        }
-        OcsiButton(
-            text = androidx.compose.ui.res.stringResource(R.string.action_next),
-            enabled = password.isNotEmpty(),
+        OcsiNavButtons(
+            nextText = androidx.compose.ui.res.stringResource(R.string.action_next),
+            onBack = onEditPhone,
+            nextEnabled = password.isNotEmpty(),
             loading = state.isBusy,
-            onClick = { onSubmit(password); password = "" },
+            onNext = { onSubmit(password); password = "" },
         )
     }
 }

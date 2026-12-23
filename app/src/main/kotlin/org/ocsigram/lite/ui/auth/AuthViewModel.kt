@@ -133,6 +133,15 @@ class AuthViewModel(
         }
     }
 
+    fun goBack() {
+        val current = mutableState.value
+        if (current.editingPhone && current.authState !is AuthState.WaitPhone) {
+            mutableState.update { it.copy(editingPhone = false, fieldError = null, transientError = null) }
+        } else {
+            viewModelScope.launch { appSettings.setWelcomeShown(false) }
+        }
+    }
+
     fun clearTransientError() {
         mutableState.update { it.copy(transientError = null) }
     }

@@ -3,6 +3,8 @@ package org.ocsigram.lite.ui.design
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +32,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -122,7 +129,7 @@ fun OcsiTextField(
         supportingText = supportingText?.let { { Text(it) } },
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
-        shape = RoundedCornerShape(20.dp),
+        shape = CircleShape,
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = colors.primary,
             unfocusedBorderColor = colors.outline,
@@ -358,5 +365,56 @@ fun OcsiThemeToggleButton(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun OcsiNavButtons(
+    nextText: String,
+    onBack: () -> Unit,
+    onNext: () -> Unit,
+    nextEnabled: Boolean = true,
+    loading: Boolean = false,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        FilledTonalButton(
+            onClick = onBack,
+            enabled = !loading,
+            shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 6.dp, bottomEnd = 6.dp),
+            modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.back))
+        }
+        FilledTonalButton(
+            onClick = onNext,
+            enabled = nextEnabled && !loading,
+            shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 28.dp, bottomEnd = 28.dp),
+            modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+        ) {
+            if (loading) {
+                OcsiLoadingIndicator(Modifier.size(24.dp))
+            } else {
+                Text(nextText)
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
+            }
+        }
+    }
+}
+
+@Composable
+fun OcsiEyeButton(visible: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            imageVector = if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+            contentDescription = stringResource(
+                if (visible) R.string.hide_password_short else R.string.show_password_short,
+            ),
+        )
     }
 }

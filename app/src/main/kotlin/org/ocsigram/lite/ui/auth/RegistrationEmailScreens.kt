@@ -36,6 +36,7 @@ import org.ocsigram.lite.ui.design.OcsiButton
 import org.ocsigram.lite.ui.design.OcsiCard
 import org.ocsigram.lite.ui.design.OcsiDialog
 import org.ocsigram.lite.ui.design.OcsiTextField
+import org.ocsigram.lite.ui.design.OcsiNavButtons
 import org.ocsigram.lite.ui.design.foundation.OcsiGramTheme
 import org.ocsigram.lite.ui.design.foundation.OcsiSpace
 import androidx.compose.material3.MaterialShapes
@@ -102,14 +103,12 @@ fun RegistrationScreen(
                     }
                 }
                 Spacer(Modifier.height(OcsiSpace.large))
-                TextButton(onClick = onEditPhone) {
-                    Text(stringResource(R.string.change_phone))
-                }
-                OcsiButton(
-                    text = stringResource(R.string.register_action),
-                    enabled = canRegister,
+                OcsiNavButtons(
+                    nextText = stringResource(R.string.register_action),
+                    onBack = onEditPhone,
+                    nextEnabled = canRegister,
                     loading = state.isBusy,
-                    onClick = { onRegister(firstName, lastName) },
+                    onNext = { onRegister(firstName, lastName) },
                 )
             }
         }
@@ -160,14 +159,12 @@ fun EmailScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 )
                 Spacer(Modifier.height(OcsiSpace.large))
-                TextButton(onClick = onEditPhone) {
-                    Text(stringResource(R.string.change_phone))
-                }
-                OcsiButton(
-                    text = stringResource(R.string.action_next),
-                    enabled = valid,
+                OcsiNavButtons(
+                    nextText = stringResource(R.string.action_next),
+                    onBack = onEditPhone,
+                    nextEnabled = valid,
                     loading = state.isBusy,
-                    onClick = { onSubmit(email) },
+                    onNext = { onSubmit(email) },
                 )
             }
         }
@@ -220,14 +217,12 @@ fun EmailCodeScreen(
                 TextButton(enabled = !state.isBusy, onClick = onResend) {
                     Text(stringResource(R.string.resend_code))
                 }
-                TextButton(onClick = onEditPhone) {
-                    Text(stringResource(R.string.change_phone))
-                }
-                OcsiButton(
-                    text = stringResource(R.string.action_next),
-                    enabled = code.isNotEmpty(),
+                OcsiNavButtons(
+                    nextText = stringResource(R.string.action_next),
+                    onBack = onEditPhone,
+                    nextEnabled = code.isNotEmpty(),
                     loading = state.isBusy,
-                    onClick = { onSubmit(code) },
+                    onNext = { onSubmit(code) },
                 )
             }
         }

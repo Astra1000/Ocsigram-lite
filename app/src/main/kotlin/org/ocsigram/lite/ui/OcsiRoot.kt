@@ -133,21 +133,6 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, contai
                         .widthIn(max = 352.dp),
                 )
             }
-            OcsiThemeToggleButton(
-                isDark = isDark,
-                onClick = {
-                    scope.launch {
-                        container.appSettings.setThemeMode(
-                            if (isDark) ThemeMode.LIGHT else ThemeMode.DARK,
-                        )
-                    }
-                },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .safeDrawingPadding()
-                    .padding(OcsiSpace.large),
-            )
-
             if (!state.isReady) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     OcsiLoadingIndicator()
@@ -169,7 +154,7 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, contai
                             phone = phone,
                             onPhoneChange = { phone = it },
                             onSubmit = viewModel::submitPhone,
-                            onBack = viewModel::editPhone,
+                            onBack = viewModel::goBack,
                         )
                         "code" -> {
                             val waitCode = shown.authState as AuthState.WaitCode
@@ -236,6 +221,21 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, contai
                     }
                 }
             }
+
+            OcsiThemeToggleButton(
+                isDark = isDark,
+                onClick = {
+                    scope.launch {
+                        container.appSettings.setThemeMode(
+                            if (isDark) ThemeMode.LIGHT else ThemeMode.DARK,
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .safeDrawingPadding()
+                    .padding(OcsiSpace.large),
+            )
 
             val transient = state.transientError
             if (transient != null) {

@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -43,13 +44,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.ocsigram.lite.data.chats.ChatListItem
 import org.ocsigram.lite.data.chats.ChatRepository
-
-@Composable
-fun HomePlaceholderScreen(
-    isLoggingOut: Boolean,
-    logoutFailed: Boolean = false,
-    onLogOut: () -> Unit,
-) = HomeScreen(chatRepository = null)
 
 @Composable
 fun HomeScreen(
@@ -107,7 +101,7 @@ private fun ChatRow(
             .fillMaxWidth()
             .height(70.dp),
     ) {
-        ChatAvatar(chat, repository, dark)
+        ChatAvatar(chat, dark)
 
         Text(
             text = chat.title,
@@ -189,8 +183,8 @@ private fun ChatRow(
 }
 
 @Composable
-private fun ChatAvatar(chat: ChatListItem, repository: ChatRepository, dark: Boolean) {
-    val path = repository.avatarPath(chat.chatId)
+private fun ChatAvatar(chat: ChatListItem, dark: Boolean) {
+    val path = chat.avatarPath
     val bitmap by produceState<android.graphics.Bitmap?>(
         initialValue = null,
         key1 = path,
@@ -243,10 +237,10 @@ private fun ChatAvatar(chat: ChatListItem, repository: ChatRepository, dark: Boo
 }
 
 private fun ChatListItem.accentColorFallback(): Long =
-    (0xFF65A9E0L).inv() and 0xFFFFFFFFL
+    0xFF65A9E0L
 
 @Composable
-private fun StatusIcons(chat: ChatListItem, dark: Boolean) {
+private fun BoxScope.StatusIcons(chat: ChatListItem, dark: Boolean) {
     val iconColor = if (dark) HomePalette.darkCheck else HomePalette.lightCheck
     Box(
         modifier = Modifier

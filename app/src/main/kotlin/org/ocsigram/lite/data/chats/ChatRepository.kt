@@ -31,19 +31,22 @@ data class ChatListItem(
     val isOnline: Boolean,
     val isVerified: Boolean,
     val avatarFileId: Int?,
+    val avatarPath: String?,
 )
 
 class ChatRepository(private val tdClient: TdClient) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val chats = mutableMapOf<Long, TdApi.Chat>()
-    private val users = mutableMapOf<Long, TdApi.User>()
-    private val basicGroups = mutableMapOf<Long, TdApi.BasicGroup>()
-    private val supergroups = mutableMapOf<Long, TdApi.Supergroup>()
-    private val chatActions = mutableMapOf<Long, MutableMap<String, TdApi.ChatAction>>()
-    private val filePaths = mutableMapOf<Int, String>()
-    private val downloadingFiles = mutableSetOf<Int>()
-    private var loadComplete = false
-    private var loading = false
+    private val chats = java.util.concurrent.ConcurrentHashMap<Long, TdApi.Chat>()
+    private val users = java.util.concurrent.ConcurrentHashMap<Long, TdApi.User>()
+    private val basicGroups = java.util.concurrent.ConcurrentHashMap<Long, TdApi.BasicGroup>()
+    private val supergroups = java.util.concurrent.ConcurrentHashMap<Long, TdApi.Supergroup>()
+    private val chatActions =
+        java.util.concurrent.ConcurrentHashMap<Long, MutableMap<String, TdApi.ChatAction>>()
+    private val filePaths = java.util.concurrent.ConcurrentHashMap<Int, String>()
+    private val downloadingFiles =
+        java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    @Volatile private var loadComplete = false
+    @Volatile private var loading = false
 
     private val mutableChats = MutableStateFlow<List<ChatListItem>>(emptyList())
     val chatsState: StateFlow<List<ChatListItem>> = mutableChats.asStateFlow()
@@ -83,7 +86,7 @@ class ChatRepository(private val tdClient: TdClient) {
     fun avatarPath(chatId: Long): String? {
         val chat = chats[chatId] ?: return null
         val fileId = avatarFileId(chat) ?: return null
-        return filePaths[fileId]
+        return filePaths[fileId.id]
     }
 
     fun ensureAvatar(chatId: Long) {
@@ -159,7 +162,9 @@ class ChatRepository(private val tdClient: TdClient) {
                     is TdApi.MessageSenderChat -> "c:${sender.chatId}"
                     else -> "x"
                 }
-                val actions = chatActions.getOrPut(update.chatId) { mutableMapOf() }
+                val actions = chatActions.getOrPut(update.chatId) {
+                    java.util.concurrent.ConcurrentHashMap()
+                }
                 if (update.action is TdApi.ChatActionCancel) actions.remove(senderKey)
                 else actions[senderKey] = update.action
             }
@@ -252,6 +257,7 @@ class ChatRepository(private val tdClient: TdClient) {
             isOnline = isOnline,
             isVerified = isVerified,
             avatarFileId = avatarFileId(chat)?.id,
+            avatarPath = avatarFile(chat)?.let { filePaths[it.id] },
         )
     }
 

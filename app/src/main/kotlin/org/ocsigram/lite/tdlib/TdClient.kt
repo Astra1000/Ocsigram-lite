@@ -34,7 +34,7 @@ class TdClient(context: Context) {
     private val mutableConnectionState =
         MutableStateFlow<ConnectionState>(ConnectionState.WaitingForNetwork)
     private val mutableUpdates =
-        MutableSharedFlow<TdApi.Update>(extraBufferCapacity = 256)
+        MutableSharedFlow<TdApi.Update>(replay = 512, extraBufferCapacity = 256)
 
     val authState: StateFlow<AuthState> = mutableAuthState.asStateFlow()
     val connectionState: StateFlow<ConnectionState> =

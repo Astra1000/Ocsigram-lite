@@ -9,6 +9,7 @@ import org.ocsigram.lite.analytics.Analytics
 import org.ocsigram.lite.data.auth.AuthRepository
 import org.ocsigram.lite.settings.AppSettings
 import org.ocsigram.lite.tdlib.TdClient
+import org.ocsigram.lite.data.chats.ChatRepository
 
 class AppContainer(context: Context) {
     private val applicationContext = context.applicationContext
@@ -18,6 +19,7 @@ class AppContainer(context: Context) {
     val analytics = Analytics(applicationContext)
     val tdClient = TdClient(applicationContext)
     val authRepository = AuthRepository(tdClient)
+    val chatRepository = ChatRepository(tdClient)
 
     init {
         scope.launch {

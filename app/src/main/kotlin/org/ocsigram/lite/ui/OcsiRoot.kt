@@ -59,7 +59,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import org.ocsigram.lite.settings.ThemeMode
 import kotlinx.coroutines.launch
-import org.ocsigram.lite.ui.home.HomePlaceholderScreen
+import org.ocsigram.lite.ui.home.HomeScreen
 import org.ocsigram.lite.tdlib.AuthState
 import org.ocsigram.lite.tdlib.ConnectionState
 import org.ocsigram.lite.tdlib.CodeDelivery
@@ -213,10 +213,8 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, contai
                         }
                         "unsupported" -> UnsupportedContent(viewModel)
                         "failed" -> FailedContent(shown, context)
-                        "home" -> HomePlaceholderScreen(
-                            isLoggingOut = shown.isLoggingOut,
-                            logoutFailed = shown.transientError != null,
-                            onLogOut = viewModel::logOut,
+                        "home" -> HomeScreen(
+                            chatRepository = container.chatRepository,
                         )
                     }
                 }

@@ -69,4 +69,6 @@
     <string name="logout_failed">Не удалось выйти. Проверьте подключение к сети.</string>
     <string name="show_password_short">Показать</string>
     <string name="hide_password_short">Скрыть</string>
+    <string name="theme_enable_light">Включить светлую тему</string>
+    <string name="theme_enable_dark">Включить тёмную тему</string>
 </resources>

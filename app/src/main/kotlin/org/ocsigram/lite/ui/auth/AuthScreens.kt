@@ -1,9 +1,5 @@
 package org.ocsigram.lite.ui.auth
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.ui.text.style.TextAlign
 import org.ocsigram.lite.ui.design.OcsiHeader
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +39,10 @@ import org.ocsigram.lite.ui.design.OcsiCard
 import org.ocsigram.lite.ui.design.OcsiTextField
 import org.ocsigram.lite.ui.design.foundation.OcsiGramTheme
 import org.ocsigram.lite.ui.design.foundation.OcsiSpace
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import org.ocsigram.lite.ui.design.OcsiIcons
+import org.ocsigram.lite.tdlib.CodeDelivery
 
 @Composable
 fun WelcomeScreen(onContinue: () -> Unit) {
@@ -53,7 +53,11 @@ fun WelcomeScreen(onContinue: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(OcsiSpace.large),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            OcsiHeader(Icons.AutoMirrored.Filled.Send, androidx.compose.ui.res.stringResource(R.string.welcome_title))
+            OcsiHeader(
+                OcsiIcons.Welcome,
+                MaterialShapes.Cookie9Sided.toShape(),
+                androidx.compose.ui.res.stringResource(R.string.welcome_title),
+            )
             Text(
                 androidx.compose.ui.res.stringResource(R.string.welcome_paragraph_1),
                 color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
@@ -102,7 +106,12 @@ fun PhoneScreen(
         else -> null
     }
     AuthCard {
-        OcsiHeader(Icons.Filled.Phone, androidx.compose.ui.res.stringResource(R.string.login_title), androidx.compose.ui.res.stringResource(R.string.login_phone_subtitle))
+        OcsiHeader(
+            OcsiIcons.Phone,
+            MaterialShapes.Cookie6Sided.toShape(),
+            androidx.compose.ui.res.stringResource(R.string.login_title),
+            androidx.compose.ui.res.stringResource(R.string.login_phone_subtitle),
+        )
         Spacer(Modifier.height(OcsiSpace.large))
         OcsiTextField(
             value = rawPhone,
@@ -134,6 +143,7 @@ fun PhoneScreen(
 @Composable
 fun CodeScreen(
     state: AuthUiState,
+    delivery: CodeDelivery,
     deliveryText: String,
     length: Int?,
     canResend: Boolean,
@@ -160,7 +170,18 @@ fun CodeScreen(
         if (limitReached) onSubmit(code)
     }
     AuthCard {
-        OcsiHeader(Icons.AutoMirrored.Filled.Send, androidx.compose.ui.res.stringResource(R.string.code_title), deliveryText)
+        val codeIcon = when (delivery) {
+            CodeDelivery.TELEGRAM_APP -> OcsiIcons.TelegramCode
+            CodeDelivery.SMS -> OcsiIcons.SmsCode
+            CodeDelivery.CALL -> OcsiIcons.CallCode
+            CodeDelivery.OTHER -> OcsiIcons.OtherCode
+        }
+        OcsiHeader(
+            codeIcon,
+            MaterialShapes.Cookie12Sided.toShape(),
+            androidx.compose.ui.res.stringResource(R.string.code_title),
+            deliveryText,
+        )
         Spacer(Modifier.height(OcsiSpace.large))
         OcsiTextField(
             value = code,
@@ -173,15 +194,6 @@ fun CodeScreen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
         Spacer(Modifier.height(OcsiSpace.large))
-        OcsiButton(
-            text = androidx.compose.ui.res.stringResource(R.string.action_next),
-            enabled = code.length >= 4,
-            loading = state.isBusy,
-            onClick = { onSubmit(code) },
-        )
-        TextButton(onClick = onEditPhone) {
-            Text(androidx.compose.ui.res.stringResource(R.string.change_phone))
-        }
         if (canResend) {
             TextButton(enabled = resendRemaining <= 0 && !state.isBusy, onClick = onResend) {
                 Text(
@@ -193,6 +205,15 @@ fun CodeScreen(
                 )
             }
         }
+        TextButton(onClick = onEditPhone) {
+            Text(androidx.compose.ui.res.stringResource(R.string.change_phone))
+        }
+        OcsiButton(
+            text = androidx.compose.ui.res.stringResource(R.string.action_next),
+            enabled = code.length >= 4,
+            loading = state.isBusy,
+            onClick = { onSubmit(code) },
+        )
     }
 }
 
@@ -209,7 +230,12 @@ fun PasswordScreen(
         androidx.compose.ui.res.stringResource(R.string.invalid_password)
     } else null
     AuthCard {
-        OcsiHeader(Icons.Filled.Lock, androidx.compose.ui.res.stringResource(R.string.password_title), androidx.compose.ui.res.stringResource(R.string.password_subtitle))
+        OcsiHeader(
+            OcsiIcons.Password,
+            MaterialShapes.Clover4Leaf.toShape(),
+            androidx.compose.ui.res.stringResource(R.string.password_title),
+            androidx.compose.ui.res.stringResource(R.string.password_subtitle),
+        )
         Spacer(Modifier.height(OcsiSpace.large))
         OcsiTextField(
             value = password,
@@ -231,15 +257,15 @@ fun PasswordScreen(
             },
         )
         Spacer(Modifier.height(OcsiSpace.large))
+        TextButton(onClick = onEditPhone) {
+            Text(androidx.compose.ui.res.stringResource(R.string.change_phone))
+        }
         OcsiButton(
             text = androidx.compose.ui.res.stringResource(R.string.action_next),
             enabled = password.isNotEmpty(),
             loading = state.isBusy,
             onClick = { onSubmit(password); password = "" },
         )
-        TextButton(onClick = onEditPhone) {
-            Text(androidx.compose.ui.res.stringResource(R.string.change_phone))
-        }
     }
 }
 
@@ -260,7 +286,8 @@ private fun remainingSeconds(endAt: Long): Int {
     return ((endAt - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0) / 1000L).toInt()
 }
 
-@Preview
+@Preview(name = "Светлая", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_NO)
+@Preview(name = "Тёмная", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PhonePreview() {
     OcsiGramTheme(dynamicColor = false) {

@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -45,7 +49,14 @@ import org.ocsigram.lite.ui.design.OcsiConnectionBanner
 import org.ocsigram.lite.ui.design.OcsiErrorBanner
 import org.ocsigram.lite.ui.design.OcsiLoadingIndicator
 import org.ocsigram.lite.ui.design.OcsiCard
+import org.ocsigram.lite.ui.design.OcsiHeader
+import org.ocsigram.lite.ui.design.OcsiIcons
+import org.ocsigram.lite.ui.design.OcsiThemeToggleButton
 import org.ocsigram.lite.ui.design.foundation.OcsiSpace
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import org.ocsigram.lite.settings.ThemeMode
+import kotlinx.coroutines.launch
 import org.ocsigram.lite.ui.home.HomePlaceholderScreen
 import org.ocsigram.lite.tdlib.AuthState
 import org.ocsigram.lite.tdlib.ConnectionState
@@ -77,13 +88,20 @@ fun OcsiRoot(container: AppContainer) {
         }
         if (name != null) container.analytics.logScreen(name)
     }
-    OcsiRootContent(state, viewModel)
+    OcsiRootContent(state, viewModel, container)
 }
 
 @Composable
-private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel) {
+private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, container: AppContainer) {
     var phone by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val themeMode by container.appSettings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+    val isDark = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
 
     BackHandler(
         enabled = stateScreenKey(state) in setOf("code", "password", "registration", "email", "email_code"),
@@ -105,9 +123,28 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel) {
                 OcsiConnectionBanner(
                     message = banner,
                     modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding()
-                        .padding(OcsiSpace.extraLarge),
+                        .padding(
+                            start = 64.dp,
+                            end = 64.dp,
+                            top = OcsiSpace.extraLarge,
+                        )
+                        .widthIn(max = 352.dp),
                 )
             }
+            OcsiThemeToggleButton(
+                isDark = isDark,
+                onClick = {
+                    scope.launch {
+                        container.appSettings.setThemeMode(
+                            if (isDark) ThemeMode.LIGHT else ThemeMode.DARK,
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .safeDrawingPadding()
+                    .padding(OcsiSpace.large),
+            )
 
             if (!state.isReady) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -142,6 +179,7 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel) {
                             }
                             CodeScreen(
                                 state = shown,
+                                delivery = waitCode.delivery,
                                 deliveryText = deliveryText,
                                 length = waitCode.length,
                                 canResend = waitCode.canResend,
@@ -224,11 +262,13 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel) {
 private fun UnsupportedContent(viewModel: AuthViewModel) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         OcsiCard(modifier = Modifier.widthIn(max = 480.dp).padding(OcsiSpace.extraLarge)) {
-            Text(
+            OcsiHeader(
+                OcsiIcons.Info,
+                MaterialShapes.Pentagon.toShape(),
                 stringResource(R.string.unsupported_title),
-                style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                stringResource(R.string.unsupported_text),
             )
-            Text(stringResource(R.string.unsupported_text))
+            Spacer(Modifier.height(OcsiSpace.large))
             TextButton(onClick = viewModel::editPhone) {
                 Text(stringResource(R.string.change_phone))
             }
@@ -241,10 +281,19 @@ private fun FailedContent(state: AuthUiState, context: Context) {
     val error = (state.authState as? AuthState.Failed)?.error
     val message = error?.let { transientMessage(it, context) } ?: stringResource(R.string.general_error)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        OcsiErrorBanner(message = message, onCopy = {
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("OcsiGram error", copyText(error)))
-        })
+        OcsiCard(modifier = Modifier.widthIn(max = 480.dp).padding(OcsiSpace.extraLarge)) {
+            OcsiHeader(
+                OcsiIcons.Error,
+                MaterialShapes.SoftBoom.toShape(),
+                stringResource(R.string.failed_title),
+                null,
+            )
+            Spacer(Modifier.height(OcsiSpace.large))
+            OcsiErrorBanner(message = message, onCopy = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("OcsiGram error", copyText(error)))
+            })
+        }
     }
 }
 

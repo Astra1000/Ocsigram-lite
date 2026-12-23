@@ -36,6 +36,10 @@ import org.ocsigram.lite.ui.design.OcsiDialog
 import org.ocsigram.lite.ui.design.OcsiTextField
 import org.ocsigram.lite.ui.design.foundation.OcsiGramTheme
 import org.ocsigram.lite.ui.design.foundation.OcsiSpace
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import org.ocsigram.lite.ui.design.OcsiHeader
+import org.ocsigram.lite.ui.design.OcsiIcons
 
 @Composable
 fun RegistrationScreen(
@@ -62,8 +66,12 @@ fun RegistrationScreen(
                 .verticalScroll(rememberScrollState()).padding(OcsiSpace.extraLarge),
         ) {
             OcsiCard(modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.registration_title), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.registration_subtitle))
+                OcsiHeader(
+                    OcsiIcons.Registration,
+                    MaterialShapes.Flower.toShape(),
+                    stringResource(R.string.registration_title),
+                    stringResource(R.string.registration_subtitle),
+                )
                 Spacer(Modifier.height(OcsiSpace.large))
                 OcsiTextField(
                     value = firstName,
@@ -92,15 +100,15 @@ fun RegistrationScreen(
                     }
                 }
                 Spacer(Modifier.height(OcsiSpace.large))
+                TextButton(onClick = onEditPhone) {
+                    Text(stringResource(R.string.change_phone))
+                }
                 OcsiButton(
                     text = stringResource(R.string.register_action),
                     enabled = canRegister,
                     loading = state.isBusy,
                     onClick = { onRegister(firstName, lastName) },
                 )
-                TextButton(onClick = onEditPhone) {
-                    Text(stringResource(R.string.change_phone))
-                }
             }
         }
     }
@@ -134,8 +142,12 @@ fun EmailScreen(
                 .verticalScroll(rememberScrollState()).padding(OcsiSpace.extraLarge),
         ) {
             OcsiCard(modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.email_title), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.email_subtitle))
+                OcsiHeader(
+                    OcsiIcons.Email,
+                    MaterialShapes.SoftBurst.toShape(),
+                    stringResource(R.string.email_title),
+                    stringResource(R.string.email_subtitle),
+                )
                 Spacer(Modifier.height(OcsiSpace.large))
                 OcsiTextField(
                     value = email,
@@ -146,15 +158,15 @@ fun EmailScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 )
                 Spacer(Modifier.height(OcsiSpace.large))
+                TextButton(onClick = onEditPhone) {
+                    Text(stringResource(R.string.change_phone))
+                }
                 OcsiButton(
                     text = stringResource(R.string.action_next),
                     enabled = valid,
                     loading = state.isBusy,
                     onClick = { onSubmit(email) },
                 )
-                TextButton(onClick = onEditPhone) {
-                    Text(stringResource(R.string.change_phone))
-                }
             }
         }
     }
@@ -183,8 +195,12 @@ fun EmailCodeScreen(
                 .verticalScroll(rememberScrollState()).padding(OcsiSpace.extraLarge),
         ) {
             OcsiCard(modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.email_code_title), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.email_code_subtitle, emailPattern))
+                OcsiHeader(
+                    OcsiIcons.EmailCode,
+                    MaterialShapes.Cookie7Sided.toShape(),
+                    stringResource(R.string.email_code_title),
+                    stringResource(R.string.email_code_subtitle, emailPattern),
+                )
                 Spacer(Modifier.height(OcsiSpace.large))
                 OcsiTextField(
                     value = code,
@@ -199,24 +215,25 @@ fun EmailCodeScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 Spacer(Modifier.height(OcsiSpace.large))
-                OcsiButton(
-                    text = stringResource(R.string.action_next),
-                    enabled = code.isNotEmpty(),
-                    loading = state.isBusy,
-                    onClick = { onSubmit(code) },
-                )
                 TextButton(enabled = !state.isBusy, onClick = onResend) {
                     Text(stringResource(R.string.resend_code))
                 }
                 TextButton(onClick = onEditPhone) {
                     Text(stringResource(R.string.change_phone))
                 }
+                OcsiButton(
+                    text = stringResource(R.string.action_next),
+                    enabled = code.isNotEmpty(),
+                    loading = state.isBusy,
+                    onClick = { onSubmit(code) },
+                )
             }
         }
     }
 }
 
-@Preview
+@Preview(name = "Светлая", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_NO)
+@Preview(name = "Тёмная", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun RegistrationPreview() {
     OcsiGramTheme(dynamicColor = false) {
@@ -224,7 +241,8 @@ private fun RegistrationPreview() {
     }
 }
 
-@Preview
+@Preview(name = "Светлая", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_NO)
+@Preview(name = "Тёмная", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun EmailPreview() {
     OcsiGramTheme(dynamicColor = false) {
@@ -232,7 +250,8 @@ private fun EmailPreview() {
     }
 }
 
-@Preview
+@Preview(name = "Светлая", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_NO)
+@Preview(name = "Тёмная", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun EmailCodePreview() {
     OcsiGramTheme(dynamicColor = false) {

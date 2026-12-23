@@ -25,11 +25,27 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
@@ -52,17 +68,30 @@ fun OcsiButton(
     loading: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Button(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp),
-        enabled = enabled && !loading,
-        onClick = onClick,
-    ) {
-        if (loading) {
-            OcsiLoadingIndicator(modifier = Modifier.size(24.dp))
-        } else {
-            Text(text)
+    val colors = MaterialTheme.colorScheme
+    val isLight = colors.surface.luminance() > 0.5f
+    val buttonModifier = modifier.fillMaxWidth().heightIn(min = 56.dp)
+    if (isLight) {
+        FilledTonalButton(
+            modifier = buttonModifier,
+            enabled = enabled && !loading,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = colors.secondaryContainer,
+                contentColor = colors.onSecondaryContainer,
+                disabledContainerColor = colors.surfaceContainerHigh,
+                disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.62f),
+            ),
+            onClick = onClick,
+        ) {
+            if (loading) OcsiLoadingIndicator(modifier = Modifier.size(24.dp)) else Text(text)
+        }
+    } else {
+        Button(
+            modifier = buttonModifier,
+            enabled = enabled && !loading,
+            onClick = onClick,
+        ) {
+            if (loading) OcsiLoadingIndicator(modifier = Modifier.size(24.dp)) else Text(text)
         }
     }
 }
@@ -81,6 +110,7 @@ fun OcsiTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     trailingIcon: (@Composable () -> Unit)? = null,
 ) {
+    val colors = MaterialTheme.colorScheme
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -91,6 +121,10 @@ fun OcsiTextField(
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
         shape = RoundedCornerShape(20.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = colors.primary,
+            unfocusedBorderColor = colors.outline,
+        ),
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
         visualTransformation = visualTransformation,
@@ -144,12 +178,28 @@ fun OcsiCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val isLight = colors.surface.luminance() > 0.5f
+    val shape = MaterialTheme.shapes.extraLarge
+    val cardModifier = if (isLight) {
+        modifier
+            .fillMaxWidth()
+            .shadow(10.dp, shape, ambientColor = colors.primary.copy(alpha = 0.25f), spotColor = colors.primary.copy(alpha = 0.25f))
+            .border(1.dp, colors.outlineVariant, shape)
+    } else {
+        modifier.fillMaxWidth()
+    }
     Card(
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = shape,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.82f),
+            containerColor = if (isLight) {
+                colors.surfaceContainerLowest.copy(alpha = 0.94f)
+            } else {
+                colors.surfaceContainerLowest.copy(alpha = 0.82f)
+            },
         ),
-        modifier = modifier.fillMaxWidth(),
+        elevation = if (isLight) CardDefaults.cardElevation(defaultElevation = 0.dp) else CardDefaults.cardElevation(),
+        modifier = cardModifier,
     ) {
         Column(modifier = Modifier.padding(OcsiSpace.extraLarge)) {
             content()
@@ -158,20 +208,70 @@ fun OcsiCard(
 }
 
 @Composable
-fun OcsiHeader(icon: ImageVector, title: String, subtitle: String? = null) {
+fun OcsiHeader(icon: ImageVector, shape: Shape, title: String, subtitle: String? = null) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(OcsiSpace.medium),
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            shape = shape,
+            color = androidx.compose.ui.graphics.Color.Unspecified,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.size(88.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.size(88.dp).shadow(0.dp, shape).background(
+                    Brush.linearGradient(
+                        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary),
+                    ),
+                    shape,
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(40.dp))
+            }
+        }
+
+        @Composable
+        fun OcsiThemeToggleButton(
+            isDark: Boolean,
+            onClick: () -> Unit,
+            modifier: Modifier = Modifier,
+        ) {
+            val rotation by animateFloatAsState(
+                targetValue = if (isDark) 180f else 0f,
+                animationSpec = tween(durationMillis = 200),
+                label = "themeIconRotation",
+            )
+            IconButton(
+                onClick = onClick,
+                modifier = modifier.size(48.dp),
+            ) {
+                Surface(
+                    modifier = Modifier.size(40.dp).clip(CircleShape),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.75f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        AnimatedContent(
+                            targetState = isDark,
+                            transitionSpec = {
+                                fadeIn(tween(200)) togetherWith fadeOut(tween(200))
+                            },
+                            label = "themeIcon",
+                        ) { dark ->
+                            Icon(
+                                imageVector = if (dark) OcsiIcons.LightTheme else OcsiIcons.DarkTheme,
+                                contentDescription = stringResource(
+                                    if (dark) R.string.theme_enable_light else R.string.theme_enable_dark,
+                                ),
+                                modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = rotation },
+                            )
+                        }
+                    }
+                }
             }
         }
         Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)

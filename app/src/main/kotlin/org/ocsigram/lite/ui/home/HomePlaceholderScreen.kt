@@ -27,6 +27,10 @@ import org.ocsigram.lite.ui.design.OcsiCard
 import org.ocsigram.lite.ui.design.OcsiDialog
 import org.ocsigram.lite.ui.design.foundation.OcsiGramTheme
 import org.ocsigram.lite.ui.design.foundation.OcsiSpace
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import org.ocsigram.lite.ui.design.OcsiHeader
+import org.ocsigram.lite.ui.design.OcsiIcons
 
 @Composable
 fun HomePlaceholderScreen(
@@ -44,11 +48,12 @@ fun HomePlaceholderScreen(
             verticalArrangement = Arrangement.spacedBy(OcsiSpace.large),
         ) {
             OcsiCard(modifier = Modifier) {
-                Text(
+                OcsiHeader(
+                    OcsiIcons.Success,
+                    MaterialShapes.Sunny.toShape(),
                     stringResource(R.string.home_title),
-                    style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                    stringResource(R.string.home_text),
                 )
-                Text(stringResource(R.string.home_text))
                 Spacer(Modifier.height(OcsiSpace.extraLarge))
                 OcsiButton(
                     text = stringResource(R.string.logout_action),
@@ -72,7 +77,8 @@ fun HomePlaceholderScreen(
     }
 }
 
-@Preview
+@Preview(name = "Светлая", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_NO)
+@Preview(name = "Тёмная", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun HomePreview() {
     OcsiGramTheme(dynamicColor = false) {

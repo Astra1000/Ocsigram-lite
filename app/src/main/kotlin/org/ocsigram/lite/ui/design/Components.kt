@@ -37,7 +37,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -233,47 +235,6 @@ fun OcsiHeader(icon: ImageVector, shape: Shape, title: String, subtitle: String?
             }
         }
 
-        @Composable
-        fun OcsiThemeToggleButton(
-            isDark: Boolean,
-            onClick: () -> Unit,
-            modifier: Modifier = Modifier,
-        ) {
-            val rotation by animateFloatAsState(
-                targetValue = if (isDark) 180f else 0f,
-                animationSpec = tween(durationMillis = 200),
-                label = "themeIconRotation",
-            )
-            IconButton(
-                onClick = onClick,
-                modifier = modifier.size(48.dp),
-            ) {
-                Surface(
-                    modifier = Modifier.size(40.dp).clip(CircleShape),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.75f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        AnimatedContent(
-                            targetState = isDark,
-                            transitionSpec = {
-                                fadeIn(tween(200)) togetherWith fadeOut(tween(200))
-                            },
-                            label = "themeIcon",
-                        ) { dark ->
-                            Icon(
-                                imageVector = if (dark) OcsiIcons.LightTheme else OcsiIcons.DarkTheme,
-                                contentDescription = stringResource(
-                                    if (dark) R.string.theme_enable_light else R.string.theme_enable_dark,
-                                ),
-                                modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = rotation },
-                            )
-                        }
-                    }
-                }
-            }
-        }
         Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         if (subtitle != null) {
             Text(
@@ -355,5 +316,47 @@ fun OcsiConnectionBanner(
                 vertical = OcsiSpace.small,
             ),
         )
+    }
+}
+
+@Composable
+fun OcsiThemeToggleButton(
+    isDark: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rotation by animateFloatAsState(
+        targetValue = if (isDark) 180f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "themeIconRotation",
+    )
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.size(48.dp),
+    ) {
+        Surface(
+            modifier = Modifier.size(40.dp).clip(CircleShape),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.75f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                AnimatedContent(
+                    targetState = isDark,
+                    transitionSpec = {
+                        fadeIn(tween(200)) togetherWith fadeOut(tween(200))
+                    },
+                    label = "themeIcon",
+                ) { dark ->
+                    Icon(
+                        imageVector = if (dark) OcsiIcons.LightTheme else OcsiIcons.DarkTheme,
+                        contentDescription = stringResource(
+                            if (dark) R.string.theme_enable_light else R.string.theme_enable_dark,
+                        ),
+                        modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = rotation },
+                    )
+                }
+            }
+        }
     }
 }

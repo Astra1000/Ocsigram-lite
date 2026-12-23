@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.WavingHand
 
 object OcsiIcons {
     val Welcome = Icons.Rounded.WavingHand

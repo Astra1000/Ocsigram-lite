@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package org.ocsigram.lite.ui.design
 
 import androidx.compose.foundation.layout.Arrangement

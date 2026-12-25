@@ -33,6 +33,13 @@ class ChatStore {
     private val dirty = HashSet<ChatListKey>()
 
     @Synchronized
+    fun clear() {
+        chats.clear()
+        index.clear()
+        dirty.clear()
+    }
+
+    @Synchronized
     fun putChat(chat: TdApi.Chat) {
         val old = chats[chat.id]
         old?.positions?.forEach { position ->

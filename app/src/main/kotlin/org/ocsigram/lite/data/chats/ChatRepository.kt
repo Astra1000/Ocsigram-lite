@@ -96,6 +96,18 @@ class ChatRepository(
         scope.launch {
             tdClient.authState.collect { state ->
                 if (state is AuthState.Ready) loadReadyData()
+                if (state is AuthState.WaitPhone && readyLoaded) {
+                    readyLoaded = false
+                    store.clear()
+                    users.clear(); basicGroups.clear(); supergroups.clear()
+                    chatActions.clear(); filePaths.clear(); downloadingFiles.clear()
+                    loadComplete.clear(); loading.clear()
+                    mutableChats.value = emptyList()
+                    mutableChatsByList.value = emptyMap()
+                    mutableFolders.value = emptyList()
+                    mutableArchiveSummary.value = ArchiveSummary()
+                    mutableMainUnreadCount.value = 0
+                }
             }
         }
     }
@@ -226,8 +238,9 @@ class ChatRepository(
                         unreadCount = update.unreadCount,
                     )
                 }
-                if (update.chatList is TdApi.ChatListFolder) {
-                    val folderId = update.chatList.chatFolderId
+                val list = update.chatList
+                if (list is TdApi.ChatListFolder) {
+                    val folderId = list.chatFolderId
                     mutableFolderUnreadCounts[folderId] =
                         update.unreadCount to update.unreadUnmutedCount
                     mutableFolders.value = mutableFolders.value.map { folder ->
@@ -303,17 +316,8 @@ class ChatRepository(
 
     private fun publishDirtyLists() {
         val dirty = store.takeDirty()
-        val keys = buildSet {
-            if (ChatListKey.Main in dirty) add(ChatListKey.Main)
-            if (ChatListKey.Archive in dirty) add(ChatListKey.Archive)
-            mutableFolders.value.forEach { add(ChatListKey.Folder(it.id)) }
-        }
+        val keys = dirty
         if (keys.isEmpty()) return
-
-        if (ChatListKey.Main in keys) {
-            mutableChats.value = store.orderedIds(ChatListKey.Main)
-                .mapNotNull { toRowModel(it, ChatListKey.Main) }
-        }
 
         val published = mutableChatsByList.value.toMutableMap()
         keys.forEach { key ->
@@ -321,6 +325,7 @@ class ChatRepository(
                 .mapNotNull { toRowModel(it, key) }
         }
         mutableChatsByList.value = published
+        published[ChatListKey.Main]?.let { mutableChats.value = it }
 
         val archiveChats = published[ChatListKey.Archive].orEmpty()
         mutableArchiveSummary.value = mutableArchiveSummary.value.copy(

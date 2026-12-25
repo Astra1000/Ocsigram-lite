@@ -51,6 +51,8 @@ class ChatRepository(
     private val loadComplete = ConcurrentHashMap<ChatListKey, Boolean>()
     private val loading = java.util.concurrent.ConcurrentHashMap<ChatListKey, Boolean>()
     private var myUserId = 0L
+    val currentUserId: Long
+        get() = myUserId
     private var scopeMute = ScopeMute(0, 0, 0)
     private var readyLoaded = false
 
@@ -401,6 +403,8 @@ class ChatRepository(
 
         return ChatRowModel(
             chatId = chat.id,
+            privateUserId = (chat.type as? TdApi.ChatTypePrivate)?.userId
+                ?: (chat.type as? TdApi.ChatTypeSecret)?.userId,
             title = title,
             avatar = avatar,
             senderPrefix = senderPrefix,
@@ -458,5 +462,110 @@ class ChatRepository(
         scope.launch {
             tdClient.send(TdApi.AddChatToList(chatId, TdApi.ChatListMain()))
         }
+    }
+
+    suspend fun toggleChatPinned(chatIds: List<Long>, chatList: ChatListKey, pin: Boolean): Outcome<Unit> {
+        if (pin) {
+            val optionName = if (chatList == ChatListKey.Archive) {
+                "pinned_archived_chat_count_max"
+            } else {
+                "pinned_chat_count_max"
+            }
+            when (val result = tdClient.send(TdApi.GetOption(optionName))) {
+                is Outcome.Success -> {
+                    val max = (result.value as? TdApi.OptionValueInteger)?.value ?: 0L
+                    val alreadyPinned = store.orderedIds(chatList).count { chatId ->
+                        store.getChat(chatId)?.positions?.firstOrNull { it.list.toKey() == chatList }?.isPinned == true
+                    }
+                    val toAdd = chatIds.count { chatId ->
+                        store.getChat(chatId)?.positions?.firstOrNull { it.list.toKey() == chatList }?.isPinned != true
+                    }
+                    if (alreadyPinned + toAdd > max) {
+                        return Outcome.Failure(AppError.Unknown(message = "Нельзя закрепить больше $max чатов"))
+                    }
+                }
+                is Outcome.Failure -> return result
+            }
+        }
+
+        chatIds.forEach { chatId ->
+            when (val result = tdClient.send(TdApi.ToggleChatIsPinned(chatList.toTd(), chatId, pin))) {
+                is Outcome.Failure -> return result
+                is Outcome.Success -> Unit
+            }
+        }
+        return Outcome.Success(Unit)
+    }
+
+    suspend fun setChatMuted(chatIds: List<Long>, muted: Boolean): Outcome<Unit> {
+        chatIds.forEach { chatId ->
+            val chat = store.getChat(chatId) ?: continue
+            val settings = chat.notificationSettings
+            val updated = TdApi.ChatNotificationSettings(
+                false,
+                if (muted) Int.MAX_VALUE else 0,
+                settings.useDefaultSound,
+                settings.soundId,
+                settings.useDefaultShowPreview,
+                settings.showPreview,
+                settings.useDefaultMuteStories,
+                settings.muteStories,
+                settings.useDefaultStorySound,
+                settings.storySoundId,
+                settings.useDefaultShowStoryPoster,
+                settings.showStoryPoster,
+                settings.useDefaultDisablePinnedMessageNotifications,
+                settings.disablePinnedMessageNotifications,
+                settings.useDefaultDisableMentionNotifications,
+                settings.disableMentionNotifications,
+            )
+            when (val result = tdClient.send(TdApi.SetChatNotificationSettings(chatId, updated))) {
+                is Outcome.Failure -> return result
+                is Outcome.Success -> Unit
+            }
+        }
+        return Outcome.Success(Unit)
+    }
+
+    suspend fun setChatsUnread(chatIds: List<Long>, unread: Boolean): Outcome<Unit> {
+        chatIds.forEach { chatId ->
+            if (!unread) {
+                val lastMessageId = store.getChat(chatId)?.lastMessage?.id ?: 0L
+                if (lastMessageId != 0L) {
+                    when (val result = tdClient.send(TdApi.ViewMessages(chatId, longArrayOf(lastMessageId), null, true))) {
+                        is Outcome.Failure -> return result
+                        is Outcome.Success -> Unit
+                    }
+                }
+            }
+            when (val result = tdClient.send(TdApi.ToggleChatIsMarkedAsUnread(chatId, unread))) {
+                is Outcome.Failure -> return result
+                is Outcome.Success -> Unit
+            }
+        }
+        return Outcome.Success(Unit)
+    }
+
+    suspend fun archiveChats(chatIds: List<Long>, unarchive: Boolean): Outcome<Unit> {
+        val target = if (unarchive) TdApi.ChatListMain() else TdApi.ChatListArchive()
+        chatIds.forEach { chatId ->
+            when (val result = tdClient.send(TdApi.AddChatToList(chatId, target))) {
+                is Outcome.Failure -> return result
+                is Outcome.Success -> Unit
+            }
+        }
+        return Outcome.Success(Unit)
+    }
+
+    suspend fun deleteChat(chatId: Long, revoke: Boolean): Outcome<Unit> {
+        val chat = store.getChat(chatId)
+        val isPrivate = chat?.type is TdApi.ChatTypePrivate || chat?.type is TdApi.ChatTypeSecret
+        if (!isPrivate) {
+            when (val result = tdClient.send(TdApi.LeaveChat(chatId))) {
+                is Outcome.Failure -> return result
+                is Outcome.Success -> Unit
+            }
+        }
+        return tdClient.send(TdApi.DeleteChatHistory(chatId, true, revoke && isPrivate))
     }
 }

@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 @Immutable
 data class ChatRowModel(
     val chatId: Long,
+    val privateUserId: Long?,
     val title: String,
     val avatar: AvatarModel,
     val senderPrefix: String?,

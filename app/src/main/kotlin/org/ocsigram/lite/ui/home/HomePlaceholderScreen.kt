@@ -95,8 +95,20 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import org.ocsigram.lite.R
 import org.ocsigram.lite.data.chats.ChatListKey
+import org.ocsigram.lite.data.chats.SelectedChat
+import org.ocsigram.lite.data.chats.SelectionActions
+import org.ocsigram.lite.data.chats.computeSelectionActions
+import org.ocsigram.lite.common.AppError
 import org.ocsigram.lite.data.chats.ChatRepository.ChatFolderModel
 import org.ocsigram.lite.data.chats.ChatRepository.ArchiveSummary
 
@@ -130,6 +142,30 @@ fun HomeScreen(
     val selectedFolder = rememberSaveable { mutableStateOf<Int?>(null) }
     val destination = remember { mutableStateOf<HomeDestination>(HomeDestination.Tabs) }
     val hidden = remember { mutableStateOf(false) }
+    val selectedChatIds = remember { mutableStateOf(setOf<Long>()) }
+    val deleteDialogVisible = remember { mutableStateOf(false) }
+    val revokeDelete = remember { mutableStateOf(false) }
+    val selectionMode = selectedChatIds.value.isNotEmpty()
+    val hapticFeedback = LocalHapticFeedback.current
+    val allVisibleChats = remember(chats, chatsByList) {
+        (chats + chatsByList.values.flatten()).distinctBy { it.chatId }
+    }
+    val selectedModels = allVisibleChats.filter { it.chatId in selectedChatIds.value }
+    val selectedData = selectedModels.map { chat ->
+        SelectedChat(
+            chatId = chat.chatId,
+            privateUserId = chat.privateUserId,
+            isMuted = chat.isMuted,
+            unreadCount = chat.unreadCount,
+            isMarkedUnread = chat.isMarkedUnread,
+            isPinned = chat.isPinned,
+        )
+    }
+    val selectionActions = computeSelectionActions(
+        selected = selectedData,
+        inArchive = destination.value is HomeDestination.Archive,
+        myUserId = chatRepository.currentUserId,
+    )
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -153,6 +189,7 @@ fun HomeScreen(
         }
     }
     val soonText = androidx.compose.ui.res.stringResource(org.ocsigram.lite.R.string.chat_action_soon)
+    val actionErrorText = stringResource(R.string.chat_action_error)
     val showSoon: () -> Unit = {
         scope.launch { snackbarHostState.showSnackbar(soonText) }
     }
@@ -170,31 +207,117 @@ fun HomeScreen(
         }
     }
 
-    BackHandler(enabled = destination.value is HomeDestination.Archive) {
-        destination.value = HomeDestination.Tabs
+    BackHandler(enabled = selectionMode || destination.value is HomeDestination.Archive) {
+        if (selectionMode) {
+            selectedChatIds.value = emptySet()
+        } else {
+            destination.value = HomeDestination.Tabs
+        }
     }
 
     Box(Modifier.fillMaxSize().nestedScroll(nestedScrollConnection)) {
-        OcsiTopBar(
-            connectionState = connectionState,
-            isDark = isDark,
-            titleOverride = if (destination.value is HomeDestination.Archive) {
-                stringResource(R.string.chat_menu_archive)
-            } else null,
-            onBack = if (destination.value is HomeDestination.Archive) {
-                { destination.value = HomeDestination.Tabs }
-            } else null,
-            onSearch = showSoon,
-            onSavedMessages = showSoon,
-            onArchive = { destination.value = HomeDestination.Archive },
-            onThemeToggle = {
-                scope.launch {
-                    appSettings.setThemeMode(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
-                }
-            },
-            onProxy = showSoon,
+        AnimatedVisibility(
+            visible = !selectionMode,
             modifier = Modifier.align(Alignment.TopCenter),
-        )
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            OcsiTopBar(
+                connectionState = connectionState,
+                isDark = isDark,
+                titleOverride = if (destination.value is HomeDestination.Archive) {
+                    stringResource(R.string.chat_menu_archive)
+                } else null,
+                onBack = if (destination.value is HomeDestination.Archive) {
+                    { destination.value = HomeDestination.Tabs }
+                } else null,
+                onSearch = showSoon,
+                onSavedMessages = showSoon,
+                onArchive = { destination.value = HomeDestination.Archive },
+                onThemeToggle = {
+                    scope.launch {
+                        appSettings.setThemeMode(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
+                    }
+                },
+                onProxy = showSoon,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = selectionMode,
+            modifier = Modifier.align(Alignment.TopCenter),
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            SelectionTopBar(
+                count = selectedChatIds.value.size,
+                actions = selectionActions,
+                onClose = { selectedChatIds.value = emptySet() },
+                onPin = {
+                    val chatIds = selectedChatIds.value.toList()
+                    val chatList = if (destination.value is HomeDestination.Archive) {
+                        ChatListKey.Archive
+                    } else {
+                        selectedFolder.value?.let(ChatListKey::Folder) ?: ChatListKey.Main
+                    }
+                    scope.launch {
+                        val result = chatRepository.toggleChatPinned(
+                            chatIds = chatIds,
+                            chatList = chatList,
+                            pin = !selectionActions.pinIsUnpin,
+                        )
+                        if (result is org.ocsigram.lite.common.Outcome.Failure) {
+                            val message = (result.error as? AppError.Unknown)?.message
+                                ?: actionErrorText
+                            snackbarHostState.showSnackbar(message)
+                        } else {
+                            selectedChatIds.value = emptySet()
+                        }
+                    }
+                },
+                onMute = {
+                    scope.launch {
+                        val result = chatRepository.setChatMuted(
+                            selectedChatIds.value.toList(),
+                            muted = !selectionActions.muteIsUnmute,
+                        )
+                        if (result is org.ocsigram.lite.common.Outcome.Failure) {
+                            snackbarHostState.showSnackbar(actionErrorText)
+                        } else {
+                            selectedChatIds.value = emptySet()
+                        }
+                    }
+                },
+                onRead = {
+                    scope.launch {
+                        val result = chatRepository.setChatsUnread(
+                            selectedChatIds.value.toList(),
+                            unread = selectionActions.readIsMarkUnread,
+                        )
+                        if (result is org.ocsigram.lite.common.Outcome.Failure) {
+                            snackbarHostState.showSnackbar(actionErrorText)
+                        } else {
+                            selectedChatIds.value = emptySet()
+                        }
+                    }
+                },
+                onArchive = {
+                    scope.launch {
+                        val result = chatRepository.archiveChats(
+                            selectedChatIds.value.toList(),
+                            unarchive = selectionActions.archiveIsUnarchive,
+                        )
+                        if (result is org.ocsigram.lite.common.Outcome.Failure) {
+                            snackbarHostState.showSnackbar(actionErrorText)
+                        } else {
+                            selectedChatIds.value = emptySet()
+                        }
+                    }
+                },
+                onDelete = { deleteDialogVisible.value = true },
+            )
+        }
 
         if (destination.value is HomeDestination.Archive) {
             val archiveChats = chatsByList[ChatListKey.Archive].orEmpty()
@@ -214,7 +337,18 @@ fun HomeScreen(
                     ChatRow(
                         model = chat,
                         colors = colors,
-                        onClick = { onChatClick(chat.chatId) },
+                        onClick = {
+                            if (selectionMode) {
+                                selectedChatIds.value = selectedChatIds.value.toMutableSet().apply {
+                                    if (chat.chatId in this) remove(chat.chatId) else add(chat.chatId)
+                                }
+                            } else onChatClick(chat.chatId)
+                        },
+                        onLongClick = {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                            selectedChatIds.value = setOf(chat.chatId)
+                        },
+                        selected = chat.chatId in selectedChatIds.value,
                         repository = chatRepository,
                         modifier = Modifier.animateItem(),
                     )
@@ -289,7 +423,18 @@ fun HomeScreen(
                     ChatRow(
                         model = chat,
                         colors = colors,
-                        onClick = { onChatClick(chat.chatId) },
+                        onClick = {
+                            if (selectionMode) {
+                                selectedChatIds.value = selectedChatIds.value.toMutableSet().apply {
+                                    if (chat.chatId in this) remove(chat.chatId) else add(chat.chatId)
+                                }
+                            } else onChatClick(chat.chatId)
+                        },
+                        onLongClick = {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                            selectedChatIds.value = setOf(chat.chatId)
+                        },
+                        selected = chat.chatId in selectedChatIds.value,
                         repository = chatRepository,
                         modifier = Modifier.animateItem(),
                     )
@@ -304,7 +449,7 @@ fun HomeScreen(
             label = "fabBottom",
         )
         AnimatedVisibility(
-            visible = !hidden.value,
+            visible = !hidden.value && !selectionMode,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.navigationBars)
@@ -324,7 +469,7 @@ fun HomeScreen(
             )
         }
         AnimatedVisibility(
-            visible = selectedTab.value == 0 && !hidden.value,
+            visible = selectedTab.value == 0 && !hidden.value && !selectionMode,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .windowInsetsPadding(WindowInsets.navigationBars)
@@ -343,6 +488,53 @@ fun HomeScreen(
                 )
             }
         }
+        if (deleteDialogVisible.value) {
+            val deletePrivate = selectedModels.all { it.privateUserId != null }
+            AlertDialog(
+                onDismissRequest = { deleteDialogVisible.value = false },
+                title = {
+                    Text(stringResource(
+                        if (deletePrivate) R.string.chat_action_delete_title
+                        else R.string.chat_action_leave_group,
+                    ))
+                },
+                text = {
+                    if (deletePrivate) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = revokeDelete.value,
+                                onCheckedChange = { revokeDelete.value = it },
+                            )
+                            Text(stringResource(R.string.chat_action_revoke))
+                        }
+                    } else {
+                        Text(stringResource(R.string.chat_action_leave_group))
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        deleteDialogVisible.value = false
+                        scope.launch {
+                            selectedChatIds.value.forEach { chatId ->
+                                val result = chatRepository.deleteChat(chatId, revokeDelete.value)
+                                if (result is org.ocsigram.lite.common.Outcome.Failure) {
+                                    snackbarHostState.showSnackbar(actionErrorText)
+                                    return@forEach
+                                }
+                            }
+                            revokeDelete.value = false
+                            selectedChatIds.value = emptySet()
+                        }
+                    }) { Text(stringResource(R.string.chat_action_delete)) }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { deleteDialogVisible.value = false }) {
+                        Text(stringResource(R.string.chat_action_cancel))
+                    }
+                },
+            )
+        }
+
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
@@ -350,6 +542,78 @@ fun HomeScreen(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(bottom = 72.dp),
         )
+    }
+}
+
+@Composable
+private fun SelectionTopBar(
+    count: Int,
+    actions: SelectionActions,
+    onClose: () -> Unit,
+    onPin: () -> Unit,
+    onMute: () -> Unit,
+    onRead: () -> Unit,
+    onArchive: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .height(56.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.chat_action_cancel))
+            }
+            Text(
+                text = count.toString(),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            if (actions.showPin) {
+                IconButton(onClick = onPin) {
+                    Icon(
+                        Icons.Rounded.PushPin,
+                        contentDescription = stringResource(if (actions.pinIsUnpin) R.string.chat_action_unpin else R.string.chat_action_pin),
+                    )
+                }
+            }
+            if (actions.showMute) {
+                IconButton(onClick = onMute) {
+                    Icon(
+                        if (actions.muteIsUnmute) Icons.Rounded.Notifications else Icons.Rounded.NotificationsOff,
+                        contentDescription = stringResource(if (actions.muteIsUnmute) R.string.chat_action_unmute else R.string.chat_action_mute),
+                    )
+                }
+            }
+            if (actions.showRead) {
+                IconButton(onClick = onRead) {
+                    Icon(
+                        Icons.Rounded.DoneAll,
+                        contentDescription = stringResource(if (actions.readIsMarkUnread) R.string.chat_action_unread else R.string.chat_action_read),
+                    )
+                }
+            }
+            if (actions.showArchive) {
+                IconButton(onClick = onArchive) {
+                    Icon(
+                        Icons.Rounded.Archive,
+                        contentDescription = stringResource(if (actions.archiveIsUnarchive) R.string.chat_action_unarchive else R.string.chat_menu_archive),
+                    )
+                }
+            }
+            if (actions.showDelete) {
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.chat_action_delete))
+                }
+            }
+        }
     }
 }
 
@@ -521,6 +785,8 @@ private fun ChatRow(
     model: ChatRowModel,
     colors: ChatListColors,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    selected: Boolean,
     repository: ChatRepository,
     modifier: Modifier = Modifier,
 ) {
@@ -529,7 +795,8 @@ private fun ChatRow(
         modifier = modifier
             .fillMaxWidth()
             .height(70.dp)
-            .combinedClickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
             .drawBehind {
                 drawLine(
                     color = colors.divider,
@@ -541,7 +808,7 @@ private fun ChatRow(
             .padding(start = 11.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChatAvatar(model, colors)
+        ChatAvatar(model, colors, selected)
         Spacer(Modifier.width(13.dp))
 
         Column(Modifier.weight(1f)) {
@@ -702,7 +969,7 @@ private fun UnreadCounter(model: ChatRowModel, colors: ChatListColors) {
 }
 
 @Composable
-private fun ChatAvatar(model: ChatRowModel, colors: ChatListColors) {
+private fun ChatAvatar(model: ChatRowModel, colors: ChatListColors, selected: Boolean = false) {
     val avatarColors = avatarGradient(model.avatar.colorIndex)
     Box(
         modifier = Modifier
@@ -743,6 +1010,22 @@ private fun ChatAvatar(model: ChatRowModel, colors: ChatListColors) {
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
                     color = Color.White,
+                )
+            }
+        }
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(20.dp)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.Done,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }

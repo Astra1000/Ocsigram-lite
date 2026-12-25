@@ -91,4 +91,5 @@
     <string name="connection_connecting_proxy">Подключение к прокси…</string>
     <string name="connection_updating">Обновление…</string>
     <string name="chat_app_name">OcsiGram</string>
+    <string name="chat_folder_all">Все чаты</string>
 </resources>

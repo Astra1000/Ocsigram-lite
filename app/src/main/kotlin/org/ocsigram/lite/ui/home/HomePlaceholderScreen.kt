@@ -91,7 +91,19 @@ import org.ocsigram.lite.settings.ThemeMode
 import org.ocsigram.lite.tdlib.ConnectionState
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.Archive
 import org.ocsigram.lite.R
+import org.ocsigram.lite.data.chats.ChatListKey
+import org.ocsigram.lite.data.chats.ChatRepository.ChatFolderModel
+import org.ocsigram.lite.data.chats.ChatRepository.ArchiveSummary
+
+private sealed interface HomeDestination {
+    data object Tabs : HomeDestination
+    data object Archive : HomeDestination
+}
 
 @Composable
 fun HomeScreen(
@@ -101,6 +113,10 @@ fun HomeScreen(
     onChatClick: (Long) -> Unit = {},
 ) {
     val chats by chatRepository.chatsState.collectAsStateWithLifecycle()
+    val chatsByList by chatRepository.chatsByList.collectAsStateWithLifecycle()
+    val folders by chatRepository.folders.collectAsStateWithLifecycle()
+    val mainPosition by chatRepository.mainChatListPosition.collectAsStateWithLifecycle()
+    val archiveSummary by chatRepository.archiveSummary.collectAsStateWithLifecycle()
     val unreadCount by chatRepository.mainUnreadCount.collectAsStateWithLifecycle()
     val themeMode by appSettings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
     val isDark = when (themeMode) {
@@ -111,6 +127,8 @@ fun HomeScreen(
     val listState = rememberLazyListState()
     val colors = chatListColors()
     val selectedTab = rememberSaveable { mutableStateOf(0) }
+    val selectedFolder = rememberSaveable { mutableStateOf<Int?>(null) }
+    val destination = remember { mutableStateOf<HomeDestination>(HomeDestination.Tabs) }
     val hidden = remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -146,13 +164,29 @@ fun HomeScreen(
         }
     }
 
+    LaunchedEffect(selectedFolder.value) {
+        selectedFolder.value?.let { folderId ->
+            chatRepository.loadMore(ChatListKey.Folder(folderId))
+        }
+    }
+
+    BackHandler(enabled = destination.value is HomeDestination.Archive) {
+        destination.value = HomeDestination.Tabs
+    }
+
     Box(Modifier.fillMaxSize().nestedScroll(nestedScrollConnection)) {
         OcsiTopBar(
             connectionState = connectionState,
             isDark = isDark,
+            titleOverride = if (destination.value is HomeDestination.Archive) {
+                stringResource(R.string.chat_menu_archive)
+            } else null,
+            onBack = if (destination.value is HomeDestination.Archive) {
+                { destination.value = HomeDestination.Tabs }
+            } else null,
             onSearch = showSoon,
             onSavedMessages = showSoon,
-            onArchive = showSoon,
+            onArchive = { destination.value = HomeDestination.Archive },
             onThemeToggle = {
                 scope.launch {
                     appSettings.setThemeMode(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
@@ -162,7 +196,31 @@ fun HomeScreen(
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
-        if (selectedTab.value == 0) {
+        if (destination.value is HomeDestination.Archive) {
+            val archiveChats = chatsByList[ChatListKey.Archive].orEmpty()
+            LazyColumn(
+                state = rememberLazyListState(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(top = 56.dp),
+                contentPadding = PaddingValues(bottom = 16.dp),
+            ) {
+                items(
+                    archiveChats,
+                    key = { it.chatId },
+                    contentType = { "chat" },
+                ) { chat ->
+                    ChatRow(
+                        model = chat,
+                        colors = colors,
+                        onClick = { onChatClick(chat.chatId) },
+                        repository = chatRepository,
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+        } else if (selectedTab.value == 0) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -173,6 +231,26 @@ fun HomeScreen(
                     bottom = 16.dp + 8.dp + 56.dp + 8.dp + 72.dp,
                 ),
             ) {
+                if (folders.isNotEmpty()) {
+                    item(key = "folders") {
+                        FolderTabs(
+                            folders = folders,
+                            mainPosition = mainPosition,
+                            selectedFolderId = selectedFolder.value,
+                            onSelect = { selectedFolder.value = it },
+                        )
+                    }
+                }
+                if (archiveSummary.totalCount > 0) {
+                    item(key = "archive") {
+                        ArchiveRow(
+                            summary = archiveSummary,
+                            archiveChats = chatsByList[ChatListKey.Archive].orEmpty(),
+                            colors = colors,
+                            onClick = { destination.value = HomeDestination.Archive },
+                        )
+                    }
+                }
                 item(key = "search") {
                     Surface(
                         modifier = Modifier
@@ -202,7 +280,12 @@ fun HomeScreen(
                         }
                     }
                 }
-                items(chats, key = { it.chatId }, contentType = { "chat" }) { chat ->
+                val selectedChats = if (folders.isEmpty() || selectedFolder.value == null) {
+                    chats
+                } else {
+                    chatsByList[ChatListKey.Folder(selectedFolder.value!!)].orEmpty()
+                }
+                items(selectedChats, key = { it.chatId }, contentType = { "chat" }) { chat ->
                     ChatRow(
                         model = chat,
                         colors = colors,
@@ -267,6 +350,144 @@ fun HomeScreen(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(bottom = 72.dp),
         )
+    }
+}
+
+@Composable
+private fun FolderTabs(
+    folders: List<ChatFolderModel>,
+    mainPosition: Int,
+    selectedFolderId: Int?,
+    onSelect: (Int?) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        val allIndex = mainPosition.coerceIn(0, folders.size)
+        repeat(folders.size + 1) { index ->
+            val folder = if (index > allIndex) folders[index - allIndex - 1]
+            else if (index < allIndex) folders[index] else null
+            val selected = if (folder == null) selectedFolderId == null
+            else selectedFolderId == folder.id
+            Surface(
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .height(32.dp)
+                    .clip(CircleShape)
+                    .clickable { onSelect(folder?.id) },
+                shape = CircleShape,
+                color = if (selected) MaterialTheme.colorScheme.secondaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = folder?.title ?: stringResource(R.string.chat_folder_all),
+                        fontSize = 13.sp,
+                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val unread = folder?.unreadCount ?: 0
+                    if (unread > 0) {
+                        Spacer(Modifier.width(6.dp))
+                        val unmutedCount = folder?.unreadUnmutedCount ?: 0
+                        Text(
+                            text = unread.toString(),
+                            fontSize = 11.sp,
+                            color = if (unmutedCount > 0) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArchiveRow(
+    summary: ArchiveSummary,
+    archiveChats: List<ChatRowModel>,
+    colors: ChatListColors,
+    onClick: () -> Unit,
+) {
+    val preview = archiveChats.take(3).joinToString(", ") { it.title }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(70.dp)
+            .combinedClickable(onClick = onClick)
+            .drawBehind {
+                drawLine(
+                    color = colors.divider,
+                    start = Offset(76.dp.toPx(), size.height),
+                    end = Offset(size.width, size.height),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+            .padding(start = 11.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFFB5BDC4), Color(0xFF7D878F)),
+                    ),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.Archive,
+                contentDescription = null,
+                tint = Color.White,
+            )
+        }
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = androidx.compose.ui.res.stringResource(R.string.chat_menu_archive),
+                style = colors.titleStyle,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = preview,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = colors.previewStyle,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        if (summary.mentionCount > 0 && summary.mentionCount >= summary.unreadCount) {
+            Box(
+                Modifier
+                    .size(20.dp)
+                    .background(colors.verified, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("@", color = Color.White, fontSize = 11.sp)
+            }
+        } else if (summary.unreadCount > 0) {
+            Text(
+                text = summary.unreadCount.toString(),
+                modifier = Modifier
+                    .height(21.dp)
+                    .background(colors.unread, RoundedCornerShape(50))
+                    .padding(horizontal = 6.dp),
+                fontSize = 11.sp,
+                color = Color.White,
+            )
+        }
     }
 }
 

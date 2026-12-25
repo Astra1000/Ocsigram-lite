@@ -26,6 +26,19 @@ class ChatRepository(
 ) {
     private data class ScopeMute(val privateChats: Int, val groupChats: Int, val channelChats: Int)
 
+    data class ChatFolderModel(
+        val id: Int,
+        val title: String,
+        val unreadCount: Int = 0,
+        val unreadUnmutedCount: Int = 0,
+    )
+
+    data class ArchiveSummary(
+        val totalCount: Int = 0,
+        val unreadCount: Int = 0,
+        val mentionCount: Int = 0,
+    )
+
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val store = ChatStore()
@@ -54,6 +67,18 @@ class ChatRepository(
     val chatsState: StateFlow<List<ChatRowModel>> = mutableChats.asStateFlow()
     private val mutableMainUnreadCount = MutableStateFlow(0)
     val mainUnreadCount: StateFlow<Int> = mutableMainUnreadCount.asStateFlow()
+    private val mutableFolders = MutableStateFlow<List<ChatFolderModel>>(emptyList())
+    val folders: StateFlow<List<ChatFolderModel>> = mutableFolders.asStateFlow()
+    private val mutableMainChatListPosition = MutableStateFlow(0)
+    val mainChatListPosition: StateFlow<Int> = mutableMainChatListPosition.asStateFlow()
+    private val mutableFolderUnreadCounts =
+        ConcurrentHashMap<Int, Pair<Int, Int>>()
+    private val mutableArchiveSummary = MutableStateFlow(ArchiveSummary())
+    val archiveSummary: StateFlow<ArchiveSummary> = mutableArchiveSummary.asStateFlow()
+    private val mutableChatsByList =
+        MutableStateFlow<Map<ChatListKey, List<ChatRowModel>>>(emptyMap())
+    val chatsByList: StateFlow<Map<ChatListKey, List<ChatRowModel>>> =
+        mutableChatsByList.asStateFlow()
 
     init {
         scope.launch {
@@ -130,6 +155,7 @@ class ChatRepository(
                 }
             }
             tdClient.send(TdApi.LoadChats(TdApi.ChatListMain(), 30))
+            tdClient.send(TdApi.LoadChats(TdApi.ChatListArchive(), 20))
         }
     }
 
@@ -194,6 +220,41 @@ class ChatRepository(
                 if (update.chatList is TdApi.ChatListMain) {
                     mutableMainUnreadCount.value = update.unreadCount
                 }
+                if (update.chatList is TdApi.ChatListArchive) {
+                    mutableArchiveSummary.value = mutableArchiveSummary.value.copy(
+                        totalCount = update.totalCount,
+                        unreadCount = update.unreadCount,
+                    )
+                }
+                if (update.chatList is TdApi.ChatListFolder) {
+                    val folderId = update.chatList.chatFolderId
+                    mutableFolderUnreadCounts[folderId] =
+                        update.unreadCount to update.unreadUnmutedCount
+                    mutableFolders.value = mutableFolders.value.map { folder ->
+                        if (folder.id == folderId) {
+                            folder.copy(
+                                unreadCount = update.unreadCount,
+                                unreadUnmutedCount = update.unreadUnmutedCount,
+                            )
+                        } else {
+                            folder
+                        }
+                    }
+                }
+            }
+            is TdApi.UpdateChatFolders -> {
+                mutableMainChatListPosition.value =
+                    update.mainChatListPosition.coerceIn(0, update.chatFolders.size)
+                mutableFolders.value = update.chatFolders.map { folder ->
+                    val counts = mutableFolderUnreadCounts[folder.id]
+                        ?: (0 to 0)
+                    ChatFolderModel(
+                        id = folder.id,
+                        title = folder.name.text.text,
+                        unreadCount = counts.first,
+                        unreadUnmutedCount = counts.second,
+                    )
+                }
             }
             is TdApi.UpdateChatAddedToList -> store.getChat(update.chatId)?.let { store.markDirty(it) }
             is TdApi.UpdateChatRemovedFromList -> store.getChat(update.chatId)?.let { store.markDirty(it) }
@@ -242,13 +303,34 @@ class ChatRepository(
 
     private fun publishDirtyLists() {
         val dirty = store.takeDirty()
-        if (ChatListKey.Main !in dirty) return
-        mutableChats.value = store.orderedIds(ChatListKey.Main).mapNotNull(::toRowModel)
+        val keys = buildSet {
+            if (ChatListKey.Main in dirty) add(ChatListKey.Main)
+            if (ChatListKey.Archive in dirty) add(ChatListKey.Archive)
+            mutableFolders.value.forEach { add(ChatListKey.Folder(it.id)) }
+        }
+        if (keys.isEmpty()) return
+
+        if (ChatListKey.Main in keys) {
+            mutableChats.value = store.orderedIds(ChatListKey.Main)
+                .mapNotNull { toRowModel(it, ChatListKey.Main) }
+        }
+
+        val published = mutableChatsByList.value.toMutableMap()
+        keys.forEach { key ->
+            published[key] = store.orderedIds(key)
+                .mapNotNull { toRowModel(it, key) }
+        }
+        mutableChatsByList.value = published
+
+        val archiveChats = published[ChatListKey.Archive].orEmpty()
+        mutableArchiveSummary.value = mutableArchiveSummary.value.copy(
+            mentionCount = archiveChats.count { it.hasUnreadMention },
+        )
     }
 
-    private fun toRowModel(chatId: Long): ChatRowModel? {
+    private fun toRowModel(chatId: Long, key: ChatListKey): ChatRowModel? {
         val chat = store.getChat(chatId) ?: return null
-        val position = chat.positions.firstOrNull { it.list is TdApi.ChatListMain } ?: return null
+        val position = chat.positions.firstOrNull { it.list.toKey() == key } ?: return null
         if (position.order == 0L) return null
 
         val action = chatActions[chatId]?.values?.firstOrNull()
@@ -360,4 +442,16 @@ class ChatRepository(
 
     private fun avatarFile(chat: TdApi.Chat): TdApi.File? =
         chat.photo?.small ?: privateUser(chat)?.profilePhoto?.small
+
+    fun archiveChat(chatId: Long) {
+        scope.launch {
+            tdClient.send(TdApi.AddChatToList(chatId, TdApi.ChatListArchive()))
+        }
+    }
+
+    fun unarchiveChat(chatId: Long) {
+        scope.launch {
+            tdClient.send(TdApi.AddChatToList(chatId, TdApi.ChatListMain()))
+        }
+    }
 }

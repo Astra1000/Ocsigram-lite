@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -57,6 +58,8 @@ import org.ocsigram.lite.tdlib.ConnectionState
 fun OcsiTopBar(
     connectionState: ConnectionState,
     isDark: Boolean,
+    titleOverride: String? = null,
+    onBack: (() -> Unit)? = null,
     onSearch: () -> Unit,
     onSavedMessages: () -> Unit,
     onArchive: () -> Unit,
@@ -65,7 +68,7 @@ fun OcsiTopBar(
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val title = when (connectionState) {
+    val title = titleOverride ?: when (connectionState) {
         ConnectionState.WaitingForNetwork -> stringResource(R.string.connection_waiting_network)
         ConnectionState.Connecting -> stringResource(R.string.connection_connecting)
         ConnectionState.ConnectingToProxy -> stringResource(R.string.connection_connecting_proxy)
@@ -83,9 +86,17 @@ fun OcsiTopBar(
                     .statusBarsPadding()
                     .height(56.dp)
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 4.dp),
+                    .padding(start = if (onBack == null) 16.dp else 4.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (onBack != null) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.back),
+                        )
+                    }
+                }
                 AnimatedContent(
                     targetState = title,
                     modifier = Modifier.weight(1f),

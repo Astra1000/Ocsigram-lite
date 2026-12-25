@@ -1,49 +1,63 @@
 package org.ocsigram.lite.ui.home
 
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.animateItem
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.ocsigram.lite.data.chats.ChatListItem
+import coil3.compose.AsyncImage
+import java.io.File
 import org.ocsigram.lite.data.chats.ChatRepository
+import org.ocsigram.lite.data.chats.ChatRowModel
+import org.ocsigram.lite.data.chats.DeliveryState
+import org.ocsigram.lite.data.chats.PreviewKind
+import org.ocsigram.lite.ui.design.ChatListColors
+import org.ocsigram.lite.ui.design.chatListColors
 
 @Composable
 fun HomeScreen(
@@ -52,7 +66,7 @@ fun HomeScreen(
 ) {
     val chats by chatRepository.chatsState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
-    val dark = isSystemInDarkTheme()
+    val colors = chatListColors()
 
     LaunchedEffect(listState.canScrollForward, chats.size) {
         val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -61,228 +75,276 @@ fun HomeScreen(
         }
     }
 
-    Box(
-        Modifier
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
             .fillMaxSize()
-            .background(if (dark) HomePalette.darkBackground else HomePalette.lightBackground),
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.navigationBars),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            bottom = 16.dp,
+        ),
     ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            items(chats, key = { it.chatId }) { chat ->
-                ChatRow(chat = chat, dark = dark, repository = chatRepository, onClick = onChatClick)
-            }
+        items(chats, key = { it.chatId }, contentType = { "chat" }) { chat ->
+            ChatRow(
+                model = chat,
+                colors = colors,
+                onClick = { onChatClick(chat.chatId) },
+                repository = chatRepository,
+            )
         }
     }
 }
 
 @Composable
 private fun ChatRow(
-    chat: ChatListItem,
-    dark: Boolean,
+    model: ChatRowModel,
+    colors: ChatListColors,
+    onClick: () -> Unit,
     repository: ChatRepository,
-    onClick: (Long) -> Unit,
 ) {
-    LaunchedEffect(chat.chatId) { repository.ensureAvatar(chat.chatId) }
-    val isDraft = chat.preview.startsWith("Черновик:")
-    val nameColor = if (dark) HomePalette.darkChatName else HomePalette.lightChatName
-    val messageColor = if (dark) HomePalette.darkMessage else HomePalette.lightMessage
-    val timeColor = if (dark) HomePalette.darkTime else HomePalette.lightTime
-    val unreadColor = if (chat.isMuted) {
-        if (dark) HomePalette.darkMutedUnread else HomePalette.lightMutedUnread
-    } else {
-        if (dark) HomePalette.darkUnread else HomePalette.lightUnread
-    }
-    val dividerColor = if (dark) HomePalette.dividerDark else HomePalette.dividerLight
-
-    Box(
+    LaunchedEffect(model.chatId) { repository.ensureAvatar(model.chatId) }
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(70.dp),
+            .height(70.dp)
+            .animateItem()
+            .combinedClickable(onClick = onClick)
+            .drawBehind {
+                drawLine(
+                    color = colors.divider,
+                    start = Offset(76.dp.toPx(), size.height),
+                    end = Offset(size.width, size.height),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+            .padding(start = 11.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChatAvatar(chat, dark)
+        ChatAvatar(model, colors)
+        Spacer(Modifier.width(13.dp))
 
-        Text(
-            text = chat.title,
-            modifier = Modifier
-                .offset(x = 76.dp, y = 14.dp)
-                .padding(end = 92.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = TextStyle(
-                fontSize = 17.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Medium,
-                color = nameColor,
-            ),
-        )
-
-        Text(
-            text = chat.preview,
-            modifier = Modifier
-                .offset(x = 76.dp, y = 39.dp)
-                .padding(end = 16.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = TextStyle(
-                fontSize = 16.sp,
-                lineHeight = 19.sp,
-                color = if (isDraft) {
-                    if (dark) HomePalette.darkDraft else HomePalette.lightDraft
-                } else messageColor,
-            ),
-        )
-
-        Text(
-            text = chat.timeText,
-            modifier = Modifier
-                .offset(y = 16.dp)
-                .align(Alignment.TopEnd)
-                .padding(end = 16.dp),
-            style = TextStyle(fontSize = 12.sp, color = timeColor),
-        )
-
-        if (chat.unreadCount > 0 || chat.isMarkedAsUnread) {
-            val count = if (chat.unreadCount > 0) chat.unreadCount.toString() else ""
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(y = 38.dp)
-                    .padding(end = 16.dp)
-                    .height(20.7.dp)
-                    .width(if (count.isEmpty()) 20.7.dp else 28.dp)
-                    .background(unreadColor, RoundedCornerShape(50)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (count.isNotEmpty()) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = model.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = colors.titleStyle,
+                )
+                if (model.isVerified) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        Icons.Rounded.Verified,
+                        contentDescription = null,
+                        tint = colors.verified,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                if (model.isScam) {
+                    Spacer(Modifier.width(4.dp))
                     Text(
-                        text = count,
-                        modifier = Modifier.padding(horizontal = 6.dp),
-                        style = TextStyle(
-                            fontSize = 11.sp,
-                            color = Color.White,
-                            textAlign = TextAlign.Center,
-                        ),
+                        text = "СКАМ",
+                        color = Color(0xFFE53935),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                } else if (model.isFake) {
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "ФЕЙК",
+                        color = Color(0xFFE53935),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                if (model.isMuted) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        Icons.Rounded.NotificationsOff,
+                        contentDescription = null,
+                        tint = colors.mutedIcon,
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                model.senderPrefix?.let { sender ->
+                    Text(
+                        text = "$sender:",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = colors.previewStyle.copy(
+                            color = if (model.previewKind == PreviewKind.Draft) colors.draft
+                            else colors.typing,
+                        ),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    text = model.previewText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                    style = colors.previewStyle.copy(
+                        color = when (model.previewKind) {
+                            PreviewKind.Draft -> colors.draft
+                            PreviewKind.Typing -> colors.typing
+                            else -> colors.preview
+                        },
+                    ),
+                )
+            }
         }
 
-        StatusIcons(chat, dark)
-
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .offset(x = 72.dp)
-                .height(1.dp)
-                .fillMaxWidth()
-                .background(dividerColor),
-        )
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                model.delivery?.let { delivery ->
+                    Icon(
+                        imageVector = when (delivery) {
+                            DeliveryState.Sending -> Icons.Rounded.Schedule
+                            DeliveryState.Sent -> Icons.Rounded.Done
+                            DeliveryState.Read -> Icons.Rounded.DoneAll
+                            DeliveryState.Failed -> Icons.Rounded.Error
+                        },
+                        contentDescription = null,
+                        tint = when (delivery) {
+                            DeliveryState.Read -> colors.deliveryRead
+                            DeliveryState.Failed -> colors.deliveryFailed
+                            else -> colors.deliverySent
+                        },
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Spacer(Modifier.width(3.dp))
+                }
+                Text(model.timeText, style = colors.timeStyle)
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (model.hasUnreadReaction) {
+                    Icon(
+                        Icons.Rounded.Favorite,
+                        contentDescription = null,
+                        tint = colors.verified,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                if (model.hasUnreadMention) {
+                    Box(
+                        Modifier.size(20.dp).background(colors.verified, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("@", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(4.dp))
+                }
+                when {
+                    model.unreadCount > 0 || model.isMarkedUnread ->
+                        UnreadCounter(model, colors)
+                    model.isPinned ->
+                        Icon(
+                            Icons.Rounded.PushPin,
+                            contentDescription = null,
+                            tint = colors.pinnedIcon,
+                            modifier = Modifier.size(16.dp),
+                        )
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun ChatAvatar(chat: ChatListItem, dark: Boolean) {
-    val path = chat.avatarPath
-    val bitmap by produceState<android.graphics.Bitmap?>(
-        initialValue = null,
-        key1 = path,
-    ) {
-        value = path?.let { BitmapFactory.decodeFile(it) }
-    }
+private fun UnreadCounter(model: ChatRowModel, colors: ChatListColors) {
+    val text = if (model.unreadCount > 0) model.unreadCount.toString() else ""
+    val unreadColor = if (model.isMuted) colors.mutedUnread else colors.unread
     Box(
         modifier = Modifier
-            .offset(x = 11.dp, y = 9.dp)
-            .size(52.dp)
-            .clip(RoundedCornerShape(HomePalette.avatarCornerRadius)),
+            .height(21.dp)
+            .widthIn(min = 21.dp)
+            .background(unreadColor, RoundedCornerShape(50))
+            .padding(horizontal = if (text.isEmpty()) 0.dp else 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap!!.asImageBitmap(),
+        if (text.isNotEmpty()) {
+            Text(
+                text = text,
+                fontSize = 11.sp,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatAvatar(model: ChatRowModel, colors: ChatListColors) {
+    val avatarColors = avatarGradient(model.avatar.colorIndex)
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .clip(CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (model.isSavedMessages) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(Color(0xFF5CAFFA), Color(0xFF408ACF))),
+                        CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.Bookmark,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        } else if (model.avatar.path != null) {
+            AsyncImage(
+                model = File(model.avatar.path),
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().clip(CircleShape),
             )
         } else {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color(chat.accentColorFallback())),
+                    .background(Brush.verticalGradient(avatarColors), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = chat.initials,
-                    style = TextStyle(
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White,
-                    ),
+                    text = model.avatar.initials,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
                 )
             }
         }
-        if (chat.isOnline) {
+        if (model.isOnline) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .offset(x = (-2).dp, y = (-2).dp)
-                    .size(10.dp)
-                    .background(
-                        if (dark) HomePalette.darkOnline else HomePalette.lightOnline,
-                        CircleShape,
-                    ),
+                    .size(12.dp)
+                    .background(Color.White, CircleShape)
+                    .padding(2.dp)
+                    .background(colors.online, CircleShape),
             )
         }
     }
 }
 
-private fun ChatListItem.accentColorFallback(): Long =
-    0xFF65A9E0L
-
-@Composable
-private fun BoxScope.StatusIcons(chat: ChatListItem, dark: Boolean) {
-    val iconColor = if (dark) HomePalette.darkCheck else HomePalette.lightCheck
-    Box(
-        modifier = Modifier
-            .align(Alignment.TopEnd)
-            .offset(y = 16.dp)
-            .padding(end = 78.dp),
-    ) {
-        if (chat.isPinned) {
-            androidx.compose.material3.Icon(
-                Icons.Default.PushPin,
-                contentDescription = null,
-                tint = HomePalette.pinnedIcon,
-                modifier = Modifier.size(12.dp),
-            )
-        } else if (chat.isMuted) {
-            androidx.compose.material3.Icon(
-                Icons.Default.NotificationsOff,
-                contentDescription = null,
-                tint = HomePalette.mutedIcon,
-                modifier = Modifier.size(12.dp),
-            )
-        }
-        if (chat.isVerified) {
-            androidx.compose.material3.Icon(
-                Icons.Default.Verified,
-                contentDescription = null,
-                tint = HomePalette.verified,
-                modifier = Modifier.size(12.dp).offset(x = 14.dp),
-            )
-        }
-        if (chat.isOutgoing) {
-            val icon = when {
-                chat.isSendFailed -> Icons.Default.Error
-                chat.isRead -> Icons.Default.DoneAll
-                else -> Icons.Default.Done
-            }
-            androidx.compose.material3.Icon(
-                icon,
-                contentDescription = null,
-                tint = if (chat.isSendFailed) HomePalette.lightDraft else iconColor,
-                modifier = Modifier.size(12.dp).offset(x = 28.dp),
-            )
-        }
-    }
+private fun avatarGradient(index: Int): List<Color> = when (index) {
+    0 -> listOf(Color(0xFFFF845E), Color(0xFFD45246))
+    1 -> listOf(Color(0xFFFEBB5B), Color(0xFFF68136))
+    2 -> listOf(Color(0xFFB694F9), Color(0xFF6C61DF))
+    3 -> listOf(Color(0xFF9AD164), Color(0xFF46BA43))
+    4 -> listOf(Color(0xFF5BCBE3), Color(0xFF359AD4))
+    5 -> listOf(Color(0xFF5CAFFA), Color(0xFF408ACF))
+    else -> listOf(Color(0xFFFF8AAC), Color(0xFFD95574))
 }

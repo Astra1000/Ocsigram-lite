@@ -71,4 +71,9 @@
     <string name="hide_password_short">Скрыть</string>
     <string name="theme_enable_light">Включить светлую тему</string>
     <string name="theme_enable_dark">Включить тёмную тему</string>
+    <string name="chat_preview_you">Вы</string>
+    <string name="chat_preview_draft">Черновик:</string>
+    <string name="chat_preview_typing">печатает…</string>
+    <string name="chat_preview_message">Сообщение</string>
+    <string name="chat_saved_messages">Избранное</string>
 </resources>

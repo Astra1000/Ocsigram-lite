@@ -19,7 +19,7 @@ class AppContainer(context: Context) {
     val analytics = Analytics(applicationContext)
     val tdClient = TdClient(applicationContext)
     val authRepository = AuthRepository(tdClient)
-    val chatRepository = ChatRepository(tdClient)
+    val chatRepository = ChatRepository(tdClient, applicationContext)
 
     init {
         scope.launch {

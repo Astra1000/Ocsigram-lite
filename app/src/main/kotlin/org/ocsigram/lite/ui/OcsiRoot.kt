@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -53,12 +51,9 @@ import org.ocsigram.lite.ui.design.OcsiLoadingIndicator
 import org.ocsigram.lite.ui.design.OcsiCard
 import org.ocsigram.lite.ui.design.OcsiHeader
 import org.ocsigram.lite.ui.design.OcsiIcons
-import org.ocsigram.lite.ui.design.OcsiThemeToggleButton
 import org.ocsigram.lite.ui.design.foundation.OcsiSpace
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
-import org.ocsigram.lite.settings.ThemeMode
-import kotlinx.coroutines.launch
 import org.ocsigram.lite.ui.home.HomeScreen
 import org.ocsigram.lite.tdlib.AuthState
 import org.ocsigram.lite.tdlib.ConnectionState
@@ -97,14 +92,6 @@ fun OcsiRoot(container: AppContainer) {
 private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, container: AppContainer) {
     var phone by remember { mutableStateOf("") }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val themeMode by container.appSettings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
-    val isDark = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
-
     BackHandler(
         enabled = stateScreenKey(state) in setOf("code", "password", "registration", "email", "email_code"),
     ) {
@@ -219,21 +206,6 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, contai
                     }
                 }
             }
-
-            OcsiThemeToggleButton(
-                isDark = isDark,
-                onClick = {
-                    scope.launch {
-                        container.appSettings.setThemeMode(
-                            if (isDark) ThemeMode.LIGHT else ThemeMode.DARK,
-                        )
-                    }
-                },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .safeDrawingPadding()
-                    .padding(OcsiSpace.large),
-            )
 
             val transient = state.transientError
             if (transient != null) {

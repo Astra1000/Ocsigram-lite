@@ -12,6 +12,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -20,6 +22,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+
+val LocalOcsiDarkTheme = staticCompositionLocalOf { false }
 
 val OcsiTypography = Typography(
     headlineMedium = TextStyle(
@@ -87,6 +91,10 @@ fun OcsiGramTheme(
         typography = OcsiTypography,
         shapes = OcsiShapes,
         motionScheme = MotionScheme.expressive(),
-        content = content,
+        content = {
+            CompositionLocalProvider(LocalOcsiDarkTheme provides darkTheme) {
+                content()
+            }
+        },
     )
 }

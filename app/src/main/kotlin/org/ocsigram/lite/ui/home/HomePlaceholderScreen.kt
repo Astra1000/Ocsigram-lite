@@ -13,12 +13,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.animateItem
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -91,6 +91,7 @@ fun HomeScreen(
                 colors = colors,
                 onClick = { onChatClick(chat.chatId) },
                 repository = chatRepository,
+                modifier = Modifier.animateItem(),
             )
         }
     }
@@ -102,13 +103,13 @@ private fun ChatRow(
     colors: ChatListColors,
     onClick: () -> Unit,
     repository: ChatRepository,
+    modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(model.chatId) { repository.ensureAvatar(model.chatId) }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(70.dp)
-            .animateItem()
             .combinedClickable(onClick = onClick)
             .drawBehind {
                 drawLine(

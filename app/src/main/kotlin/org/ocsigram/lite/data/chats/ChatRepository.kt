@@ -2,7 +2,7 @@ package org.ocsigram.lite.data.chats
 
 import android.content.Context
 import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.BufferOverflow
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview

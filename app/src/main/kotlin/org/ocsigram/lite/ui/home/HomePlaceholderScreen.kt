@@ -1,7 +1,14 @@
 package org.ocsigram.lite.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +24,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -32,8 +40,25 @@ import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,7 +66,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -58,15 +82,62 @@ import org.ocsigram.lite.data.chats.DeliveryState
 import org.ocsigram.lite.data.chats.PreviewKind
 import org.ocsigram.lite.ui.design.ChatListColors
 import org.ocsigram.lite.ui.design.chatListColors
+import org.ocsigram.lite.ui.design.FloatingTabItem
+import org.ocsigram.lite.ui.design.OcsiFloatingTabBar
+import org.ocsigram.lite.ui.design.OcsiTopBar
+import org.ocsigram.lite.ui.design.OcsiIcons
+import org.ocsigram.lite.settings.AppSettings
+import org.ocsigram.lite.settings.ThemeMode
+import org.ocsigram.lite.tdlib.ConnectionState
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.isSystemInDarkTheme
+import org.ocsigram.lite.R
 
 @Composable
 fun HomeScreen(
     chatRepository: ChatRepository,
+    connectionState: ConnectionState,
+    appSettings: AppSettings,
     onChatClick: (Long) -> Unit = {},
 ) {
     val chats by chatRepository.chatsState.collectAsStateWithLifecycle()
+    val unreadCount by chatRepository.mainUnreadCount.collectAsStateWithLifecycle()
+    val themeMode by appSettings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+    val isDark = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
     val listState = rememberLazyListState()
     val colors = chatListColors()
+    val selectedTab = rememberSaveable { mutableStateOf(0) }
+    val hidden = remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val tracker = remember {
+        HideOnScrollTracker(
+            hideDistancePx = with(density) { 16.dp.toPx() },
+            showDistancePx = with(density) { 48.dp.toPx() },
+        )
+    }
+    val nestedScrollConnection = remember(listState) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    tracker.onScrolled(
+                        dy = -available.y,
+                        atBottom = !listState.canScrollForward,
+                    )?.let { hidden.value = it }
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    val soonText = androidx.compose.ui.res.stringResource(org.ocsigram.lite.R.string.chat_action_soon)
+    val showSoon: () -> Unit = {
+        scope.launch { snackbarHostState.showSnackbar(soonText) }
+    }
 
     LaunchedEffect(listState.canScrollForward, chats.size) {
         val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -75,23 +146,150 @@ fun HomeScreen(
         }
     }
 
-    LazyColumn(
-        state = listState,
+    Box(Modifier.fillMaxSize().nestedScroll(nestedScrollConnection)) {
+        OcsiTopBar(
+            connectionState = connectionState,
+            isDark = isDark,
+            onSearch = showSoon,
+            onSavedMessages = showSoon,
+            onArchive = showSoon,
+            onThemeToggle = {
+                scope.launch {
+                    appSettings.setThemeMode(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
+                }
+            },
+            onProxy = showSoon,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+
+        if (selectedTab.value == 0) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(top = 56.dp),
+                contentPadding = PaddingValues(
+                    bottom = 16.dp + 8.dp + 56.dp + 8.dp + 72.dp,
+                ),
+            ) {
+                item(key = "search") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .height(40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = showSoon),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.chat_search_hint),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                items(chats, key = { it.chatId }, contentType = { "chat" }) { chat ->
+                    ChatRow(
+                        model = chat,
+                        colors = colors,
+                        onClick = { onChatClick(chat.chatId) },
+                        repository = chatRepository,
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+        } else {
+            PlaceholderTab(selectedTab.value)
+        }
+
+        val bottomOffset by animateDpAsState(
+            targetValue = if (hidden.value) 16.dp else 8.dp + 56.dp + 16.dp,
+            label = "fabBottom",
+        )
+        AnimatedVisibility(
+            visible = !hidden.value,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(bottom = 8.dp),
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+        ) {
+            OcsiFloatingTabBar(
+                items = listOf(
+                    FloatingTabItem(stringResource(R.string.chat_tab_chats), OcsiIcons.ChatsTab, unreadCount),
+                    FloatingTabItem(stringResource(R.string.chat_tab_settings), OcsiIcons.SettingsTab),
+                    FloatingTabItem(stringResource(R.string.chat_tab_profile), OcsiIcons.ProfileTab),
+                ),
+                selectedIndex = selectedTab.value,
+                onSelect = { selectedTab.value = it },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        AnimatedVisibility(
+            visible = selectedTab.value == 0 && !hidden.value,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(end = 16.dp, bottom = bottomOffset),
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            FloatingActionButton(
+                onClick = showSoon,
+                modifier = Modifier.size(56.dp),
+                shape = CircleShape,
+            ) {
+                Icon(
+                    Icons.Rounded.Edit,
+                    contentDescription = stringResource(R.string.chat_new_message),
+                )
+            }
+        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(bottom = 72.dp),
+        )
+    }
+}
+
+@Composable
+private fun PlaceholderTab(selectedTab: Int) {
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            bottom = 16.dp,
-        ),
+            .padding(top = 56.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        items(chats, key = { it.chatId }, contentType = { "chat" }) { chat ->
-            ChatRow(
-                model = chat,
-                colors = colors,
-                onClick = { onChatClick(chat.chatId) },
-                repository = chatRepository,
-                modifier = Modifier.animateItem(),
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                if (selectedTab == 1) OcsiIcons.SettingsTab else OcsiIcons.ProfileTab,
+                contentDescription = null,
+                modifier = Modifier.size(48.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.chat_tab_placeholder),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

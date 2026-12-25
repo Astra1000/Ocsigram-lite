@@ -52,6 +52,8 @@ class ChatRepository(
         MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val mutableChats = MutableStateFlow<List<ChatRowModel>>(emptyList())
     val chatsState: StateFlow<List<ChatRowModel>> = mutableChats.asStateFlow()
+    private val mutableMainUnreadCount = MutableStateFlow(0)
+    val mainUnreadCount: StateFlow<Int> = mutableMainUnreadCount.asStateFlow()
 
     init {
         scope.launch {
@@ -188,6 +190,11 @@ class ChatRepository(
                 it.notificationSettings = update.notificationSettings
             }
             is TdApi.UpdateScopeNotificationSettings -> updateScopeMute(update.scope, update.notificationSettings.muteFor)
+            is TdApi.UpdateUnreadChatCount -> {
+                if (update.chatList is TdApi.ChatListMain) {
+                    mutableMainUnreadCount.value = update.unreadCount
+                }
+            }
             is TdApi.UpdateChatAddedToList -> store.getChat(update.chatId)?.let { store.markDirty(it) }
             is TdApi.UpdateChatRemovedFromList -> store.getChat(update.chatId)?.let { store.markDirty(it) }
             is TdApi.UpdateUser -> {

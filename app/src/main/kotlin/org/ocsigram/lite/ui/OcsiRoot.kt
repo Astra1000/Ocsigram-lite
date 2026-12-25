@@ -202,6 +202,8 @@ private fun OcsiRootContent(state: AuthUiState, viewModel: AuthViewModel, contai
                         "failed" -> FailedContent(shown, context)
                         "home" -> HomeScreen(
                             chatRepository = container.chatRepository,
+                            connectionState = state.connectionState,
+                            appSettings = container.appSettings,
                         )
                     }
                 }
